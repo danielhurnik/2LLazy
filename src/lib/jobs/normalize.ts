@@ -137,6 +137,11 @@ export function detectCity(text: string, country: CountryCode = "CZ"): string | 
   return city?.name ?? null;
 }
 
+export function czechCityName(typedCity: string): string | null {
+  const folded = normalizeText(typedCity);
+  return CITIES.CZ.find(({ asciiFoldedAliases }) => asciiFoldedAliases.includes(folded))?.name ?? null;
+}
+
 function explicitWorkType(folded: string): WorkType | undefined {
   if (REMOTE_PATTERN.test(folded)) return "Remote";
   if (HYBRID_PATTERN.test(folded)) return "Hybrid";

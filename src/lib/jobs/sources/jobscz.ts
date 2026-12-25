@@ -1,8 +1,8 @@
 import { isPlaywrightEnabled, pwFetchHtml } from "@/lib/scrapers/playwright-browser";
 import * as cheerio from "cheerio";
-import { normalizeText } from "@/lib/text";
 import { MS_PER_DAY } from "@/lib/time";
 import { absoluteUrl, blockText, collapseWhitespace, fetchHtml, HttpError, mainText } from "../http";
+import { cityAsPathSegment } from "./citySlug";
 import { emailApplyPath, emailsInHtml } from "./contact";
 import type { FetchContext, JobSource, Listing, RawJob } from "./types";
 
@@ -36,12 +36,7 @@ export function parseCzechDate(text: string, now = new Date()): Date | undefined
   return date;
 }
 
-function cityAsPathSegment(city: string): string {
-  const slug = normalizeText(city).replace(/\s+/g, "-");
-  return slug ? `${slug}/` : "";
-}
-
-function searchUrl(query: string, city: string, page: number): string {
+export function searchUrl(query: string, city: string, page: number): string {
   const params = new URLSearchParams();
   params.append("q[]", query);
   if (page > 1) params.set("page", String(page));
