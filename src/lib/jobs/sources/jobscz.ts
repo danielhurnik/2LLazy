@@ -1,16 +1,20 @@
 import { isPlaywrightEnabled, pwFetchHtml } from "@/lib/scrapers/playwright-browser";
 import * as cheerio from "cheerio";
 import { MS_PER_DAY } from "@/lib/time";
-import { absoluteUrl, blockText, collapseWhitespace, fetchHtml, HttpError, mainText } from "../http";
+import { absoluteUrl, blockText, collapseWhitespace, fetchHtml, HttpError, mainText, robotsAllows, RobotsBlockedError } from "../http";
+import { advertCardListings } from "./advertCards";
 import { cityAsPathSegment } from "./citySlug";
 import { emailApplyPath, emailsInHtml } from "./contact";
+import { jobPostingsIn, type JsonLdJobPosting } from "./jsonld";
 import type { FetchContext, JobSource, Listing, RawJob } from "./types";
 
 const BASE = "https://www.jobs.cz";
+const BETA_HOST = "beta.jobs.cz";
 const QUICK_SEARCH_PAGES = 1;
 const DEEP_SEARCH_PAGES = 3;
 const MONTH_PREFIX_LENGTH = 3;
 const MIN_COMPLETE_DESCRIPTION_LENGTH = 200;
+const REMOTE = "Remote";
 const GONE_STATUSES = new Set([404, 410]);
 
 const CZECH_MONTHS = ["ledna", "února", "března", "dubna", "května", "června", "července", "srpna", "září", "října", "listopadu", "prosince"];
@@ -73,6 +77,18 @@ function cardListings($: cheerio.CheerioAPI): Listing[] {
   return listings;
 }
 
+function isBetaPage(pageUrl: string): boolean {
+  return new URL(pageUrl).hostname === BETA_HOST;
+}
+
+export function searchPageListings($: cheerio.CheerioAPI, pageUrl: string): Listing[] {
+  return isBetaPage(pageUrl) ? advertCardListings($, pageUrl) : cardListings($);
+}
+
+async function assertRobotsAllowRedirectTarget(pageUrl: string): Promise<void> {
+  if (isBetaPage(pageUrl) && !(await robotsAllows(pageUrl))) throw new RobotsBlockedError(pageUrl);
+}
+
 function metaDescription($: cheerio.CheerioAPI): string {
   return (
     $("meta[property='og:description']").attr("content")?.trim() ||
@@ -94,10 +110,27 @@ function descriptionBody($: cheerio.CheerioAPI): string {
   return candidates.find(isComplete) ?? "";
 }
 
-async function serverRenderedDescription(listing: Listing, ctx: FetchContext): Promise<{ body: string; meta: string; emails: string[] }> {
+interface ServerRenderedDetail {
+  body: string;
+  meta: string;
+  emails: string[];
+  posting?: JsonLdJobPosting;
+}
+
+export function serverRenderedDetail($: cheerio.CheerioAPI): ServerRenderedDetail {
+  const posting = jobPostingsIn($)[0];
+  return {
+    body: descriptionBody($) || (posting?.description ?? ""),
+    meta: metaDescription($),
+    emails: [posting?.email ?? "", ...emailsInHtml($)],
+    posting,
+  };
+}
+
+async function fetchServerRenderedDetail(listing: Listing, ctx: FetchContext): Promise<ServerRenderedDetail> {
   try {
     const { $ } = await fetchHtml(listing.url, { signal: ctx.signal });
-    return { body: descriptionBody($), meta: metaDescription($), emails: emailsInHtml($) };
+    return serverRenderedDetail($);
   } catch (err) {
     if (err instanceof HttpError && GONE_STATUSES.has(err.status)) throw err;
     ctx.log(`detail fetch failed for ${listing.url}: ${String(err)}`);
@@ -129,8 +162,9 @@ export const jobsczSource: JobSource = {
     const { query, city, deepSearch } = ctx.request;
     const maxPages = deepSearch ? DEEP_SEARCH_PAGES : QUICK_SEARCH_PAGES;
     for (let page = 1; page <= maxPages; page++) {
-      const { $ } = await fetchHtml(searchUrl(query, city, page), { signal: ctx.signal });
-      const listings = cardListings($);
+      const { $, url } = await fetchHtml(searchUrl(query, city, page), { signal: ctx.signal });
+      await assertRobotsAllowRedirectTarget(url);
+      const listings = searchPageListings($, url);
       ctx.log(`page ${page}: ${listings.length} cards`);
       if (listings.length === 0) return;
       yield listings;
@@ -138,7 +172,7 @@ export const jobsczSource: JobSource = {
   },
 
   async detail(listing, ctx): Promise<RawJob | null> {
-    const { body, meta, emails } = await serverRenderedDescription(listing, ctx);
+    const { body, meta, emails, posting } = await fetchServerRenderedDetail(listing, ctx);
     let description = isComplete(body) ? body : "";
     if (!description && isPlaywrightEnabled()) {
       const rendered = await clientRenderedDescription(listing, ctx);
@@ -153,8 +187,9 @@ export const jobsczSource: JobSource = {
       description: description || meta || listingSummary(listing),
       url: listing.url,
       source: "JOBSCZ",
-      salary: listing.salary,
-      postedAt: listing.postedAt,
+      salary: listing.salary ?? posting?.salary,
+      workType: posting?.remote ? REMOTE : listing.workType,
+      postedAt: listing.postedAt ?? posting?.postedAt,
       applyPath: emailApplyPath(listing.url, emails),
     };
   },

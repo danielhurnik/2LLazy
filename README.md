@@ -20,7 +20,7 @@ Nothing in it calls an AI service. The only models it can use run on an optional
 
 | Board | Runs when |
 |---|---|
-| Jobs.cz | Always. `PLAYWRIGHT_ENABLED=true` adds fuller descriptions for postings that render client-side |
+| Jobs.cz | Always. `PLAYWRIGHT_ENABLED=true` adds fuller descriptions for postings that render client-side. Jobs.cz sends some searches to `beta.jobs.cz`, whose robots.txt disallows search pages; `config/sources.cz.json` opts in to them |
 | Cocuma | Always |
 | Jobstack | Always |
 | Prace.cz | Always. Plain HTML listing, JSON-LD detail pages |
