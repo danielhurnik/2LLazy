@@ -5,25 +5,22 @@ import { CvDocumentsCard } from "./CvDocumentsCard";
 import { GoogleCalendarCard } from "./GoogleCalendarCard";
 import { SearchProfileCard } from "@/components/jobs/SearchProfileCard";
 import type { UploadedFile, UserProfile } from "@/types";
+import type { GoogleCalendarStatus } from "@/lib/googleCalendarConnection";
 
 interface Props {
   profile: UserProfile;
   uploadedFiles: UploadedFile[];
-  hasCalendarAccess: boolean;
+  googleCalendar: GoogleCalendarStatus;
 }
 
-export function SettingsClient({
-  profile,
-  uploadedFiles,
-  hasCalendarAccess,
-}: Props) {
+export function SettingsClient({ profile, uploadedFiles, googleCalendar }: Props) {
   return (
-    <Box sx={{ maxWidth: 760 }}>
+    <Box>
       <PageHeader title="Settings" />
-      <GoogleCalendarCard enabled={profile.googleCalendarSync} hasCalendarAccess={hasCalendarAccess} />
       <UserProfileCard profile={profile} />
       <CvDocumentsCard uploadedFiles={uploadedFiles} />
       <SearchProfileCard />
+      <GoogleCalendarCard googleCalendar={googleCalendar} />
     </Box>
   );
 }

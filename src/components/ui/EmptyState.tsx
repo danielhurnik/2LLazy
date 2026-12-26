@@ -10,21 +10,10 @@ interface EmptyStateProps {
 
 export function EmptyState({ title, children, action }: EmptyStateProps) {
   return (
-    <Box
-      sx={{
-        border: `1px dashed ${ui.lineStrong}`,
-        borderRadius: 2,
-        px: 3,
-        py: 3.5,
-      }}
-    >
-      <Typography variant="h6" component="p">
-        {title}
-      </Typography>
+    <Box sx={{ py: 4 }}>
+      <Typography variant="h2">{title}</Typography>
       {children && (
-        <Typography variant="body2" sx={{ mt: 0.5, color: ui.textMuted, maxWidth: 520 }}>
-          {children}
-        </Typography>
+        <Typography sx={{ mt: 0.5, color: ui.textMuted, maxWidth: "74ch" }}>{children}</Typography>
       )}
       {action && <Box sx={{ mt: 2 }}>{action}</Box>}
     </Box>

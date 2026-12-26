@@ -4,6 +4,7 @@ import Credentials from "next-auth/providers/credentials";
 import { PrismaAdapter } from "@auth/prisma-adapter";
 import { prisma } from "@/lib/prisma";
 import bcrypt from "bcryptjs";
+import { rememberGoogleCalendarGrant } from "@/lib/googleCalendarConnection";
 
 type PasswordCredentials = Partial<Record<"email" | "password", unknown>>;
 
@@ -24,6 +25,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
     Google({
       clientId: process.env.GOOGLE_CLIENT_ID!,
       clientSecret: process.env.GOOGLE_CLIENT_SECRET!,
+      allowDangerousEmailAccountLinking: true,
     }),
     Credentials({
       name: "Credentials",
@@ -46,5 +48,8 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       if (token.id) session.user.id = token.id;
       return session;
     },
+  },
+  events: {
+    signIn: ({ user, account }) => rememberGoogleCalendarGrant(user.id, account),
   },
 });

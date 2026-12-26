@@ -1,28 +1,9 @@
 "use client";
 
-import { useState, useRef, useEffect, type KeyboardEvent } from "react";
-import {
-  Box,
-  Typography,
-  TextField,
-  Button,
-  ButtonBase,
-  Select,
-  MenuItem,
-  InputAdornment,
-  Card,
-  CardContent,
-  LinearProgress,
-  Stack,
-  Skeleton,
-  Switch,
-  FormControlLabel,
-  Tooltip,
-} from "@mui/material";
-import SearchRoundedIcon from "@mui/icons-material/SearchRounded";
-import StopRoundedIcon from "@mui/icons-material/StopRounded";
+import { useState, useRef, useEffect } from "react";
+import { Box, ButtonBase, LinearProgress, Skeleton, Typography } from "@mui/material";
 import { JobCard } from "@/components/jobs/JobCard";
-import { JobFilterBar, type JobFilters, DEFAULT_JOB_FILTERS } from "@/components/jobs/JobFilterBar";
+import { ALL_OPTION, JobFilterPanel, type JobFilters, DEFAULT_JOB_FILTERS } from "@/components/jobs/JobFilterBar";
 import { ErrorAlertList } from "@/components/ui/ErrorAlertList";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -30,21 +11,14 @@ import { SkippedBoardsNote } from "@/components/jobs/SkippedBoardsNote";
 import { useJobDismissal } from "@/components/jobs/useJobDismissal";
 import type { JobItem } from "@/types";
 import { useScrapeProgress, PROGRESS_DONE_EMPTY, PROGRESS_STOPPED } from "@/context/ScrapeProgressContext";
-import { COUNTRY_NAMES, isSupportedCountry, type CountryCode } from "@/lib/jobs/sources/types";
-import { ui, fonts } from "@/theme/tokens";
+import { isSupportedCountry, type CountryCode } from "@/lib/jobs/sources/types";
+import { indexLayoutSx, linkSx, listRowSx, ui } from "@/theme/tokens";
+import { ANY_LEVEL, SearchForm } from "./SearchForm";
 
-const ANY_LEVEL = "Any";
-const SKILL_LEVELS = ["Junior", "Mid", "Senior", "Lead", ANY_LEVEL];
-const ALL_OPTION = "ALL";
-const BOARDS = "startupjobs.cz · jobs.cz · nofluffjobs.com · cocuma.cz · jobstack.it · skilleto.cz · jooble.org · company career pages";
 const EXAMPLE_QUERIES = ["React developer", "Data engineer", "Java backend", "QA automation"];
 const SEARCH_SESSION_KEY = "job_search_session";
 const STORED_DESCRIPTION_LENGTH = 300;
-const PROGRESS_PLACEHOLDER_PERCENT = 5;
-const ARRIVAL_STAGGER_MS = 40;
-const MAX_ARRIVAL_DELAY_MS = 400;
-const SKELETON_CARD_COUNT = 3;
-const SUPPORTED_COUNTRIES = Object.keys(COUNTRY_NAMES).filter(isSupportedCountry);
+const SKELETON_ROW_COUNT = 3;
 
 interface StoredSearchSession {
   jobs?: JobItem[];
@@ -61,47 +35,6 @@ interface FavouriteToggleResult {
   id: string;
   favourited: boolean;
 }
-
-const exampleLinkSx = {
-  font: "inherit",
-  verticalAlign: "baseline",
-  color: ui.text,
-  textDecoration: "underline",
-  textDecorationColor: ui.lineStrong,
-  textUnderlineOffset: 3,
-  "&:hover": { textDecorationColor: ui.accent },
-} as const;
-
-const progressBarAnchorCardSx = { mb: 2, position: "relative" } as const;
-
-const searchBarGridSx = {
-  display: "grid",
-  gap: 1,
-  gridTemplateColumns: {
-    xs: "repeat(2, minmax(0, 1fr))",
-    sm: "88px minmax(0, 1fr) 130px",
-    lg: "minmax(0, 1fr) 88px 160px 130px auto",
-  },
-  gridTemplateAreas: {
-    xs: `"query query" "country city" "level search"`,
-    sm: `"query query search" "country city level"`,
-    lg: `"query country city level search"`,
-  },
-} as const;
-
-const bottomEdgeProgressSx = (visible: boolean) => ({
-  position: "absolute",
-  left: 0,
-  right: 0,
-  bottom: 0,
-  bgcolor: "transparent",
-  opacity: visible ? 1 : 0,
-  transition: "opacity 0.3s ease",
-});
-
-const monoCaptionSx = (color: string) => ({ fontFamily: fonts.mono, fontSize: "0.75rem", color });
-
-const skillLevelLabel = (level: string) => (level === ANY_LEVEL ? "Any level" : level);
 
 function readSearchSession(): StoredSearchSession | null {
   try {
@@ -157,12 +90,6 @@ function matchesFilters(job: JobItem, filters: JobFilters): boolean {
 
 const bySimilarityDescending = (a: JobItem, b: JobItem) => (b.similarity ?? 0) - (a.similarity ?? 0);
 
-function listSeparator(index: number, length: number): string {
-  if (index < length - 2) return ", ";
-  if (index === length - 2) return " or ";
-  return ".";
-}
-
 function describeSearchStatus(
   scraping: boolean,
   progress: string | null,
@@ -194,6 +121,37 @@ async function requestFavouriteToggle(jobId: string): Promise<FavouriteToggleRes
   return data.data.toggleFavourite;
 }
 
+const describeResultCount = (count: number) => (count === 1 ? "1 result" : `${count} results`);
+
+function ExampleQueries({ onPick }: { onPick: (query: string) => void }) {
+  return (
+    <>
+      <Box sx={{ display: "flex", flexWrap: "wrap", alignItems: "baseline", columnGap: 2.5, rowGap: 1 }}>
+        <Typography>Try</Typography>
+        {EXAMPLE_QUERIES.map((query) => (
+          <ButtonBase key={query} onClick={() => onPick(query)} sx={{ ...linkSx, fontSize: "0.9375rem" }}>
+            {query}
+          </ButtonBase>
+        ))}
+      </Box>
+      <Typography variant="body2" sx={{ mt: 1.5, color: ui.textMuted }}>
+        A search takes about a minute and keeps running if you switch pages.
+      </Typography>
+    </>
+  );
+}
+
+function ResultSkeletons() {
+  return Array.from({ length: SKELETON_ROW_COUNT }, (_, index) => (
+    <Box key={index} sx={listRowSx}>
+      <Skeleton variant="text" width="46%" height={26} />
+      <Skeleton variant="text" width="32%" height={22} />
+      <Skeleton variant="text" width="70%" height={22} sx={{ mt: 1 }} />
+      <Skeleton variant="text" width="64%" height={22} />
+    </Box>
+  ));
+}
+
 interface SearchClientProps {
   defaultCountry: CountryCode;
   defaultCity: string;
@@ -208,7 +166,7 @@ export function SearchClient({ defaultCountry, defaultCity }: SearchClientProps)
   const {
     scraping, scrapePercent, sourceProgress, skippedSources,
     progress, setProgress, jobs, setJobs, errors, setErrors,
-    arrivalIndexRef, startSearch, stopSearch,
+    startSearch, stopSearch,
   } = useScrapeProgress();
   const [dismissedSkips, setDismissedSkips] = useState<string[] | null>(null);
   const dismissal = useJobDismissal({ setJobs, setErrors });
@@ -258,10 +216,6 @@ export function SearchClient({ defaultCountry, defaultCity }: SearchClientProps)
     void startSearch({ query, skillLevel, deepSearch, city, country });
   };
 
-  const searchOnEnter = (e: KeyboardEvent) => {
-    if (e.key === "Enter" && !scraping) handleSearch();
-  };
-
   const searchFor = (query: string) => {
     if (queryInputRef.current) queryInputRef.current.value = query;
     handleSearch();
@@ -284,208 +238,113 @@ export function SearchClient({ defaultCountry, defaultCity }: SearchClientProps)
   const hiddenCount = dismissal.countHidden(filteredJobs);
   const cachedCount = filteredJobs.filter((job) => job.isStale).length;
   const statusText = describeSearchStatus(scraping, progress, sourceProgress, jobs.length);
+  const listsResults = scraping || jobs.length > 0;
   const showExampleQueries = !scraping && jobs.length === 0 && !progress;
   const showNoMatches = !scraping && jobs.length === 0 && progress === PROGRESS_DONE_EMPTY;
   const showSkippedBoards = skippedSources.length > 0 && dismissedSkips !== skippedSources;
 
-  const renderJobCard = (job: JobItem) => (
-    <JobCard
-      key={job.id}
-      job={job}
-      isToggling={togglingId === job.id}
-      onToggleFavourite={handleToggleFavourite}
-      onDismiss={dismissal.dismiss}
-      onUndismiss={dismissal.undismiss}
-    />
-  );
-
   return (
     <Box>
-      <PageHeader title="Find jobs" meta={BOARDS} />
+      <PageHeader title="Find jobs" />
 
-      <Card sx={progressBarAnchorCardSx}>
-        <CardContent sx={{ p: "12px !important" }}>
-          <Box sx={searchBarGridSx}>
-            <TextField
-              placeholder="Job title or stack, e.g. React developer"
-              inputRef={queryInputRef}
-              defaultValue=""
-              onKeyDown={searchOnEnter}
-              fullWidth
-              size="small"
-              sx={{ gridArea: "query" }}
-              inputProps={{ "aria-label": "Job Position" }}
-              InputProps={{
-                startAdornment: (
-                  <InputAdornment position="start">
-                    <SearchRoundedIcon sx={{ fontSize: 18, color: ui.textFaint }} />
-                  </InputAdornment>
-                ),
-              }}
-            />
-            <Select
-              size="small"
-              value={country}
-              onChange={(e) => {
-                if (isSupportedCountry(e.target.value)) setCountry(e.target.value);
-              }}
-              renderValue={(code) => code}
-              SelectDisplayProps={{ "aria-label": "Country" }}
-              sx={{ gridArea: "country" }}
-            >
-              {SUPPORTED_COUNTRIES.map((code) => (
-                <MenuItem key={code} value={code} sx={{ gap: 1.5, justifyContent: "space-between" }}>
-                  {COUNTRY_NAMES[code]}
-                  <Box component="span" sx={monoCaptionSx(ui.textFaint)}>{code}</Box>
-                </MenuItem>
-              ))}
-            </Select>
-            <TextField
-              placeholder="City"
-              inputRef={cityInputRef}
-              defaultValue={defaultCity}
-              onKeyDown={searchOnEnter}
-              size="small"
-              inputProps={{ "aria-label": "City (optional)" }}
-              sx={{ gridArea: "city" }}
-            />
-            <Select
-              size="small"
-              value={skillLevel}
-              onChange={(e) => setSkillLevel(e.target.value)}
-              renderValue={skillLevelLabel}
-              SelectDisplayProps={{ "aria-label": "Skill Level" }}
-              sx={{ gridArea: "level" }}
-            >
-              {SKILL_LEVELS.map((level) => (
-                <MenuItem key={level} value={level}>{skillLevelLabel(level)}</MenuItem>
-              ))}
-            </Select>
-            <Button
-              variant={scraping ? "outlined" : "contained"}
-              color={scraping ? "inherit" : "primary"}
-              startIcon={scraping ? <StopRoundedIcon /> : undefined}
-              onClick={scraping ? stopSearch : handleSearch}
-              sx={{ gridArea: "search", minWidth: 96, height: 40 }}
-            >
-              {scraping ? "Stop" : "Search"}
-            </Button>
-          </Box>
+      <SearchForm
+        queryInputRef={queryInputRef}
+        cityInputRef={cityInputRef}
+        defaultCity={defaultCity}
+        country={country}
+        skillLevel={skillLevel}
+        deepSearch={deepSearch}
+        scraping={scraping}
+        onCountryChange={setCountry}
+        onSkillLevelChange={setSkillLevel}
+        onDeepSearchChange={setDeepSearch}
+        onSearch={handleSearch}
+        onStop={stopSearch}
+      />
 
-          <Stack
-            direction="row"
-            justifyContent="space-between"
-            alignItems="center"
-            sx={{ mt: 1.25, px: 0.5, minHeight: 22 }}
-          >
-            <Tooltip title="Reads several result pages per board. Slower, finds more.">
-              <FormControlLabel
-                control={
-                  <Switch
-                    size="small"
-                    checked={deepSearch}
-                    onChange={(e) => setDeepSearch(e.target.checked)}
-                    disabled={scraping}
-                  />
-                }
-                label="Deep search"
-              />
-            </Tooltip>
-            {statusText && (
-              <Typography noWrap sx={{ minWidth: 0, ml: 2, ...monoCaptionSx(ui.textMuted) }}>
-                {statusText}
-              </Typography>
-            )}
-          </Stack>
-        </CardContent>
-
+      {scraping && (
         <LinearProgress
-          variant="determinate"
-          value={sourceProgress ? scrapePercent : PROGRESS_PLACEHOLDER_PERCENT}
-          aria-hidden={!scraping}
-          sx={bottomEdgeProgressSx(scraping)}
+          variant={sourceProgress ? "determinate" : "indeterminate"}
+          value={sourceProgress ? scrapePercent : undefined}
+          aria-label="Search progress"
+          sx={{ mt: 1.5 }}
         />
-      </Card>
+      )}
+      <Typography role="status" variant="body2" sx={{ mt: statusText ? 1 : 0, color: ui.textMuted }}>
+        {statusText}
+      </Typography>
 
       {showSkippedBoards && (
         <SkippedBoardsNote reasons={skippedSources} onDismiss={() => setDismissedSkips(skippedSources)} />
       )}
 
-      <ErrorAlertList
-        errors={errors}
-        onDismiss={(i) => setErrors((prev) => prev.filter((_, j) => j !== i))}
-      />
+      <Box sx={{ mt: errors.length > 0 ? 2 : 0 }}>
+        <ErrorAlertList
+          errors={errors}
+          onDismiss={(i) => setErrors((prev) => prev.filter((_, j) => j !== i))}
+        />
+      </Box>
 
-      {showExampleQueries && (
-        <Box sx={{ px: 0.5 }}>
-          <Typography variant="body2" sx={{ color: ui.textMuted }}>
-            Try{" "}
-            {EXAMPLE_QUERIES.map((query, i) => (
-              <span key={query}>
-                <ButtonBase onClick={() => searchFor(query)} sx={exampleLinkSx}>
-                  {query}
-                </ButtonBase>
-                {listSeparator(i, EXAMPLE_QUERIES.length)}
-              </span>
-            ))}
-          </Typography>
-          <Typography variant="body2" sx={{ mt: 0.5, color: ui.textFaint }}>
-            A search takes about a minute and keeps running if you switch pages.
-          </Typography>
-        </Box>
-      )}
+      <Box sx={{ mt: 2, pt: { xs: 2, md: 3 }, borderTop: `1px solid ${ui.line}` }}>
+        {showExampleQueries && <ExampleQueries onPick={searchFor} />}
 
-      {showNoMatches && (
-        <EmptyState title="No matches">
-          Try a broader title, set the level to Any level, or turn on Deep search.
-        </EmptyState>
-      )}
+        {showNoMatches && (
+          <EmptyState title="No matches">
+            Try a broader title, set the level to Any level, or turn on Deep search.
+          </EmptyState>
+        )}
 
-      {jobs.length > 0 && (
-        <>
-          <JobFilterBar sources={Array.from(new Set(jobs.map((j) => j.source))).sort()} filters={filters} onChange={setFilters} />
-          <Typography sx={{ mb: 1.5, ...monoCaptionSx(ui.textFaint) }}>
-            {filteredJobs.length === jobs.length
-              ? `${jobs.length} results`
-              : `${filteredJobs.length} of ${jobs.length} results`}
-            {cachedCount > 0 && ` · ${filteredJobs.length - cachedCount} fresh · ${cachedCount} cached`}
-            {hiddenCount > 0 && (
-              <>
-                {` · ${hiddenCount} hidden · `}
-                <ButtonBase onClick={dismissal.toggleShowHidden} sx={{ ...exampleLinkSx, color: ui.textMuted }}>
-                  {dismissal.showHidden ? "hide" : "show"}
-                </ButtonBase>
-              </>
+        {listsResults && (
+          <Box sx={indexLayoutSx}>
+            {jobs.length > 0 ? (
+              <JobFilterPanel
+                sources={Array.from(new Set(jobs.map((j) => j.source))).sort()}
+                filters={filters}
+                onChange={setFilters}
+              />
+            ) : (
+              <Box sx={{ display: { xs: "none", md: "block" } }} />
             )}
-          </Typography>
-        </>
-      )}
-
-      {scraping && jobs.length === 0 && (
-        <Stack spacing={1.25}>
-          {Array.from({ length: SKELETON_CARD_COUNT }, (_, i) => (
-            <Skeleton key={i} variant="rounded" height={150} sx={{ borderRadius: 2 }} />
-          ))}
-        </Stack>
-      )}
-
-      <Stack spacing={1.25}>
-        {rankedJobs.map((job) => {
-          const arrivalIndex = arrivalIndexRef.current.get(job.id);
-          const arrivedInThisSearch = arrivalIndex !== undefined;
-          return (
-            <Box
-              key={job.id}
-              sx={arrivedInThisSearch ? {
-                animation: "rise 220ms ease-out both",
-                animationDelay: `${Math.min(arrivalIndex * ARRIVAL_STAGGER_MS, MAX_ARRIVAL_DELAY_MS)}ms`,
-              } : undefined}
-            >
-              {renderJobCard(job)}
+            <Box sx={{ minWidth: 0 }}>
+              {jobs.length > 0 && (
+                <Box sx={{ display: "flex", flexWrap: "wrap", alignItems: "baseline", columnGap: 2, mb: 2 }}>
+                  <Typography variant="h2">
+                    {filteredJobs.length === jobs.length
+                      ? describeResultCount(jobs.length)
+                      : `${filteredJobs.length} of ${describeResultCount(jobs.length)}`}
+                  </Typography>
+                  {cachedCount > 0 && (
+                    <Typography variant="body2" sx={{ color: ui.textMuted }}>
+                      {filteredJobs.length - cachedCount} fresh · {cachedCount} cached
+                    </Typography>
+                  )}
+                  {hiddenCount > 0 && (
+                    <Typography variant="body2" sx={{ color: ui.textMuted }}>
+                      {hiddenCount} hidden{" "}
+                      <ButtonBase onClick={dismissal.toggleShowHidden} sx={{ ...linkSx, ml: 0.5 }}>
+                        {dismissal.showHidden ? "hide" : "show"}
+                      </ButtonBase>
+                    </Typography>
+                  )}
+                </Box>
+              )}
+              <Box sx={{ borderBottom: `1px solid ${ui.line}` }}>
+                {jobs.length === 0 && <ResultSkeletons />}
+                {rankedJobs.map((job) => (
+                  <JobCard
+                    key={job.id}
+                    job={job}
+                    isToggling={togglingId === job.id}
+                    onToggleFavourite={handleToggleFavourite}
+                    onDismiss={dismissal.dismiss}
+                    onUndismiss={dismissal.undismiss}
+                  />
+                ))}
+              </Box>
             </Box>
-          );
-        })}
-      </Stack>
+          </Box>
+        )}
+      </Box>
     </Box>
   );
 }

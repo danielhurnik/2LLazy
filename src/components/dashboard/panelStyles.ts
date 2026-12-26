@@ -1,21 +1,26 @@
-import { alpha } from "@mui/material";
-import { ui } from "@/theme/tokens";
+import { linkSx, ui } from "@/theme/tokens";
 
-export const calloutSx = (tone: string) => ({
-  mt: 1.5,
-  py: 0.75,
+const CALLOUT_COLORS = {
+  notice: { color: ui.noticeInk, backgroundColor: ui.noticeBg },
+  info: { color: ui.blue, backgroundColor: ui.infoBg },
+  success: { color: ui.green, backgroundColor: ui.successBg },
+  error: { color: ui.red, backgroundColor: ui.errorBg },
+} as const;
+
+export type CalloutTone = keyof typeof CALLOUT_COLORS;
+
+export const calloutSx = (tone: CalloutTone) => ({
+  mt: 1.75,
+  py: 1,
   px: 1.5,
-  borderLeft: `2px solid ${tone}`,
-  backgroundColor: alpha(tone, 0.06),
-  borderRadius: "0 4px 4px 0",
+  ...CALLOUT_COLORS[tone],
 });
 
-export const panelLinkSx = {
-  font: "inherit",
-  fontSize: "0.8125rem",
-  color: ui.text,
-  textDecoration: "underline",
-  textDecorationColor: ui.lineStrong,
-  textUnderlineOffset: 3,
-  "&:hover": { textDecorationColor: ui.accent },
+export const calloutLinkSx = {
+  ...linkSx,
+  color: "inherit",
+  display: "inline-flex",
+  alignItems: "center",
+  minHeight: { xs: 44, md: 36 },
+  "&:hover": { textDecorationThickness: "2px" },
 } as const;

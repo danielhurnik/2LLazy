@@ -124,34 +124,37 @@ describe("findApplyEntry", () => {
 });
 
 describe("isConfirmed", () => {
-  it("accepts confirmation text even with the form still on screen", () => {
-    expect(isConfirmed(BEFORE, scan({ fields: [EMAIL_FIELD], bodyText: THANKS_CZ }), FILLED)).toBe(true);
-    expect(isConfirmed(BEFORE, scan({ fields: [EMAIL_FIELD], bodyText: THANKS_EN }), FILLED)).toBe(true);
+  const OTHER_FIELD = field({ selector: "#note", visible: true });
+  const FORM_GONE_WITH_PAGE = { fields: [OTHER_FIELD], buttons: [button({ text: "Zpět" })] };
+
+  it("needs the filled fields gone and new thank-you text", () => {
+    expect(isConfirmed(BEFORE, scan({ ...FORM_GONE_WITH_PAGE, bodyText: THANKS_CZ }), FILLED)).toBe(true);
+    expect(isConfirmed(BEFORE, scan({ ...FORM_GONE_WITH_PAGE, bodyText: THANKS_EN }), FILLED)).toBe(true);
+    expect(isConfirmed(BEFORE, scan({ fields: [EMAIL_FIELD], bodyText: THANKS_CZ }), FILLED)).toBe(false);
   });
 
-  it("accepts a move to a thank-you URL", () => {
-    expect(isConfirmed(BEFORE, scan({ fields: [EMAIL_FIELD], url: `${JOB_URL}/thank-you` }), FILLED)).toBe(true);
+  it("ignores thank-you text that was already on the page at handover", () => {
+    const before = scan({ fields: [EMAIL_FIELD], bodyText: `Footer: ${THANKS_CZ}` });
+    expect(isConfirmed(before, scan({ ...FORM_GONE_WITH_PAGE, bodyText: `Footer: ${THANKS_CZ}` }), FILLED)).toBe(false);
   });
 
-  it("does not count a thank-you URL that was already there before the submit", () => {
-    const thanksUrl = `${JOB_URL}/thank-you`;
-    expect(isConfirmed(scan({ url: thanksUrl }), scan({ fields: [EMAIL_FIELD], url: thanksUrl }), FILLED)).toBe(false);
+  it("accepts the filled fields gone with a URL change", () => {
+    expect(isConfirmed(BEFORE, scan({ ...FORM_GONE_WITH_PAGE, url: `${JOB_URL}/thank-you` }), FILLED)).toBe(true);
+    expect(isConfirmed(BEFORE, scan({ ...FORM_GONE_WITH_PAGE, fields: [{ ...EMAIL_FIELD, visible: false }], url: `${JOB_URL}?sent=1` }), FILLED)).toBe(true);
   });
 
-  it("accepts filled fields vanishing without a validation message", () => {
-    expect(isConfirmed(BEFORE, scan({}), FILLED)).toBe(true);
-    expect(isConfirmed(BEFORE, scan({ fields: [{ ...EMAIL_FIELD, visible: false }] }), FILLED)).toBe(true);
+  it("does not confirm from vanished fields alone, an empty scan, or a validation message", () => {
+    expect(isConfirmed(BEFORE, scan({ ...FORM_GONE_WITH_PAGE }), FILLED)).toBe(false);
+    expect(isConfirmed(BEFORE, scan({}), FILLED)).toBe(false);
+    expect(isConfirmed(BEFORE, scan({ url: `${JOB_URL}/thank-you` }), FILLED)).toBe(false);
+    expect(isConfirmed(BEFORE, scan({ ...FORM_GONE_WITH_PAGE, url: `${JOB_URL}/thank-you`, bodyText: REQUIRED_CZ }), FILLED)).toBe(false);
   });
 
   it("rejects a validation message with the fields still visible", () => {
     expect(isConfirmed(BEFORE, scan({ fields: [EMAIL_FIELD], bodyText: REQUIRED_CZ }), FILLED)).toBe(false);
   });
 
-  it("rejects vanished fields when a validation message is shown", () => {
-    expect(isConfirmed(BEFORE, scan({ bodyText: REQUIRED_CZ }), FILLED)).toBe(false);
-  });
-
   it("rejects an unchanged page when nothing was filled", () => {
-    expect(isConfirmed(BEFORE, scan({}), new Set())).toBe(false);
+    expect(isConfirmed(BEFORE, scan({ ...FORM_GONE_WITH_PAGE, bodyText: THANKS_CZ }), new Set())).toBe(false);
   });
 });

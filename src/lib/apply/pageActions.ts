@@ -84,11 +84,33 @@ export async function findApplyEntry(scan: PageScan): Promise<ButtonDescriptor |
   return links.find((b) => /#|apply|reagovat|odpoved|zajem|formular|fms/i.test(b.href)) ?? links[0] ?? null;
 }
 
+const EMPTY_SCAN_BODY_CHARS = 50;
+
+export function isEmptyScan(scan: PageScan): boolean {
+  return scan.fields.length === 0 && scan.buttons.length === 0 && scan.signals.bodyText.trim().length < EMPTY_SCAN_BODY_CHARS;
+}
+
+const CONFIRMATION_WINDOW_CHARS = 60;
+
+function confirmationSnippets(bodyText: string): string[] {
+  return [...bodyText.matchAll(new RegExp(CONFIRMATION_TEXT.source, "gi"))].map((m) =>
+    bodyText
+      .slice(m.index ?? 0, (m.index ?? 0) + CONFIRMATION_WINDOW_CHARS)
+      .toLowerCase()
+      .replace(/\s+/g, " ")
+      .trim(),
+  );
+}
+
 export function isConfirmed(before: PageScan, after: PageScan, filledSelectors: Set<string>): boolean {
-  if (CONFIRMATION_TEXT.test(after.signals.bodyText)) return true;
-  if (/(thank|dekuj|success|confirm|odeslano|sent)/i.test(after.signals.url) && after.signals.url !== before.signals.url) return true;
-  const visibleFilled = after.fields.filter((f) => f.visible && filledSelectors.has(`${f.frameIndex}:${f.selector}`));
-  return filledSelectors.size > 0 && visibleFilled.length === 0 && !VALIDATION_TEXT.test(after.signals.bodyText);
+  if (isEmptyScan(after) || filledSelectors.size === 0) return false;
+  if (VALIDATION_TEXT.test(after.signals.bodyText)) return false;
+  const filledStillThere = after.fields.some((f) => f.visible && filledSelectors.has(`${f.frameIndex}:${f.selector}`));
+  if (filledStillThere) return false;
+  const urlChanged = after.signals.url !== before.signals.url;
+  const beforeBody = before.signals.bodyText.toLowerCase().replace(/\s+/g, " ");
+  const newThanks = confirmationSnippets(after.signals.bodyText).some((snippet) => !beforeBody.includes(snippet));
+  return urlChanged || newThanks;
 }
 
 export async function rescan(page: Page): Promise<PageScan> {

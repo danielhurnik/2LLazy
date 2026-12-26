@@ -1,20 +1,21 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState, type ReactNode } from "react";
 import {
+  Box,
+  Button,
+  Checkbox,
   FormControlLabel,
+  InputAdornment,
   MenuItem,
   Select,
-  Stack,
-  Switch,
   TextField,
   Typography,
-  ToggleButton,
-  ToggleButtonGroup,
-  InputAdornment,
 } from "@mui/material";
+import ExpandMoreRoundedIcon from "@mui/icons-material/ExpandMoreRounded";
+import SearchRoundedIcon from "@mui/icons-material/SearchRounded";
 import { sourceLabel } from "@/types";
-import { ui } from "@/theme/tokens";
+import { capsLabelSx, ui } from "@/theme/tokens";
 
 export const ALL_OPTION = "ALL";
 
@@ -42,7 +43,6 @@ interface JobFilterBarProps {
   sources: string[];
   filters: JobFilters;
   onChange: (filters: JobFilters) => void;
-  variant?: "full" | "basic";
 }
 
 const WORK_TYPES = [
@@ -55,15 +55,20 @@ const WORK_TYPES = [
 const sourceOptionLabel = (source: string) =>
   source === ALL_OPTION ? "All boards" : sourceLabel(source);
 
+const hasActiveFilters = (filters: JobFilters) =>
+  Object.values({ ...filters, position: filters.position.trim(), city: filters.city.trim() }).some(
+    (value) => value !== "" && value !== false && value !== ALL_OPTION,
+  );
+
 interface CommitOnBlurTextFieldProps {
   value: string;
   onCommit: (value: string) => void;
   placeholder: string;
   ariaLabel: string;
-  width: number;
+  startAdornment?: ReactNode;
 }
 
-function CommitOnBlurTextField({ value, onCommit, placeholder, ariaLabel, width }: CommitOnBlurTextFieldProps) {
+function CommitOnBlurTextField({ value, onCommit, placeholder, ariaLabel, startAdornment }: CommitOnBlurTextFieldProps) {
   const [draft, setDraft] = useState(value);
   const [previousValue, setPreviousValue] = useState(value);
   if (previousValue !== value) {
@@ -75,6 +80,7 @@ function CommitOnBlurTextField({ value, onCommit, placeholder, ariaLabel, width 
 
   return (
     <TextField
+      fullWidth
       size="small"
       placeholder={placeholder}
       value={draft}
@@ -82,7 +88,7 @@ function CommitOnBlurTextField({ value, onCommit, placeholder, ariaLabel, width 
       onBlur={commit}
       onKeyDown={(event) => event.key === "Enter" && commit()}
       inputProps={{ "aria-label": ariaLabel }}
-      sx={{ width }}
+      InputProps={{ startAdornment }}
     />
   );
 }
@@ -97,9 +103,13 @@ export function PositionFilterField({ value, onCommit }: PositionFilterFieldProp
     <CommitOnBlurTextField
       value={value}
       onCommit={onCommit}
-      placeholder="Filter by title or company"
+      placeholder="Title or company"
       ariaLabel="Position / Company"
-      width={220}
+      startAdornment={
+        <InputAdornment position="start">
+          <SearchRoundedIcon sx={{ fontSize: 20 }} />
+        </InputAdornment>
+      }
     />
   );
 }
@@ -113,11 +123,11 @@ interface SourceFilterSelectProps {
 export function SourceFilterSelect({ sources, value, onChange }: SourceFilterSelectProps) {
   return (
     <Select
+      fullWidth
       size="small"
       value={value}
       onChange={(event) => onChange(event.target.value)}
       SelectDisplayProps={{ "aria-label": "Job board" }}
-      sx={{ minWidth: 150 }}
     >
       {[ALL_OPTION, ...sources].map((source) => (
         <MenuItem key={source} value={source}>
@@ -128,23 +138,17 @@ export function SourceFilterSelect({ sources, value, onChange }: SourceFilterSel
   );
 }
 
-interface HasSalarySwitchProps {
+interface HasSalaryCheckboxProps {
   checked: boolean;
   onChange: (hasSalary: boolean) => void;
 }
 
-export function HasSalarySwitch({ checked, onChange }: HasSalarySwitchProps) {
+export function HasSalaryCheckbox({ checked, onChange }: HasSalaryCheckboxProps) {
   return (
     <FormControlLabel
-      control={
-        <Switch
-          size="small"
-          checked={checked}
-          onChange={(event) => onChange(event.target.checked)}
-        />
-      }
+      control={<Checkbox checked={checked} onChange={(event) => onChange(event.target.checked)} />}
       label="Has salary"
-      sx={{ ml: 0.5 }}
+      sx={{ whiteSpace: "nowrap" }}
     />
   );
 }
@@ -156,19 +160,23 @@ interface WorkTypeToggleProps {
 
 function WorkTypeToggle({ value, onChange }: WorkTypeToggleProps) {
   return (
-    <ToggleButtonGroup
-      value={value}
-      exclusive
-      size="small"
-      onChange={(_event, workType: string | null) => {
-        if (workType !== null) onChange(workType);
-      }}
-      aria-label="Work type"
-    >
-      {WORK_TYPES.map((workType) => (
-        <ToggleButton key={workType.value} value={workType.value}>{workType.label}</ToggleButton>
-      ))}
-    </ToggleButtonGroup>
+    <Box role="group" aria-label="Work type" sx={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 0.5 }}>
+      {WORK_TYPES.map((workType) => {
+        const isActive = value === workType.value;
+        return (
+          <Button
+            key={workType.value}
+            size="small"
+            variant={isActive ? "contained" : "outlined"}
+            aria-pressed={isActive}
+            onClick={() => onChange(workType.value)}
+            sx={{ fontWeight: isActive ? 700 : 400 }}
+          >
+            {workType.label}
+          </Button>
+        );
+      })}
+    </Box>
   );
 }
 
@@ -181,7 +189,7 @@ interface SalaryRangeFieldsProps {
 
 function SalaryRangeFields({ salaryMin, salaryMax, onSalaryMinChange, onSalaryMaxChange }: SalaryRangeFieldsProps) {
   return (
-    <Stack direction="row" alignItems="center" spacing={0.75}>
+    <Box sx={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 1 }}>
       <TextField
         size="small"
         type="number"
@@ -189,9 +197,7 @@ function SalaryRangeFields({ salaryMin, salaryMax, onSalaryMinChange, onSalaryMa
         value={salaryMin}
         onChange={(event) => onSalaryMinChange(event.target.value)}
         inputProps={{ "aria-label": "Minimum monthly salary in CZK" }}
-        sx={{ width: 92 }}
       />
-      <Typography sx={{ color: ui.textFaint }}>–</Typography>
       <TextField
         size="small"
         type="number"
@@ -199,62 +205,125 @@ function SalaryRangeFields({ salaryMin, salaryMax, onSalaryMinChange, onSalaryMa
         value={salaryMax}
         onChange={(event) => onSalaryMaxChange(event.target.value)}
         inputProps={{ "aria-label": "Maximum monthly salary in CZK" }}
-        InputProps={{ endAdornment: <InputAdornment position="end">Kč</InputAdornment> }}
-        sx={{ width: 118 }}
       />
-    </Stack>
+    </Box>
   );
 }
 
-export function JobFilterBar({ sources, filters, onChange, variant = "full" }: JobFilterBarProps) {
-  const updateFilter = <K extends keyof JobFilters>(key: K, value: JobFilters[K]) =>
-    onChange({ ...filters, [key]: value });
+function FilterGroup({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <Box sx={{ mt: 2 }}>
+      <Typography aria-hidden sx={{ mb: 0.75, fontSize: "0.875rem", fontWeight: 700, lineHeight: "20px" }}>
+        {label}
+      </Typography>
+      {children}
+    </Box>
+  );
+}
 
-  const isFullVariant = variant === "full";
+function useFilterUpdate({ filters, onChange }: JobFilterBarProps) {
+  return <K extends keyof JobFilters>(key: K, value: JobFilters[K]) => onChange({ ...filters, [key]: value });
+}
+
+interface FilterRowProps {
+  position: PositionFilterFieldProps;
+  source: SourceFilterSelectProps;
+  salary: HasSalaryCheckboxProps;
+  statusSelect?: ReactNode;
+}
+
+export function FilterRow({ position, source, salary, statusSelect }: FilterRowProps) {
+  return (
+    <Box
+      sx={{
+        display: "grid",
+        alignItems: "center",
+        columnGap: 1.5,
+        rowGap: 1,
+        mb: { xs: 1, md: 2.5 },
+        gridTemplateColumns: { xs: "minmax(0, 1fr) minmax(0, 1fr)", md: "minmax(0, 1fr) 180px auto" },
+      }}
+    >
+      <Box sx={{ gridColumn: { xs: "1 / -1", md: "auto" } }}>
+        <PositionFilterField {...position} />
+      </Box>
+      {statusSelect}
+      <SourceFilterSelect {...source} />
+      <HasSalaryCheckbox {...salary} />
+    </Box>
+  );
+}
+
+export function JobFilterBar(props: JobFilterBarProps) {
+  const { sources, filters } = props;
+  const updateFilter = useFilterUpdate(props);
+  return (
+    <FilterRow
+      position={{ value: filters.position, onCommit: (position) => updateFilter("position", position) }}
+      source={{ sources, value: filters.source, onChange: (source) => updateFilter("source", source) }}
+      salary={{ checked: filters.hasSalary, onChange: (hasSalary) => updateFilter("hasSalary", hasSalary) }}
+    />
+  );
+}
+
+export function JobFilterPanel(props: JobFilterBarProps) {
+  const { sources, filters } = props;
+  const updateFilter = useFilterUpdate(props);
+  const panelId = useId();
+  const [isOpen, setIsOpen] = useState(() => hasActiveFilters(filters));
 
   return (
-    <Stack direction="row" sx={{ mb: 2, flexWrap: "wrap", alignItems: "center", gap: 1 }}>
-      <PositionFilterField
-        value={filters.position}
-        onCommit={(position) => updateFilter("position", position)}
-      />
-
-      {isFullVariant && (
-        <CommitOnBlurTextField
-          value={filters.city}
-          onCommit={(city) => updateFilter("city", city)}
-          placeholder="City"
-          ariaLabel="City"
-          width={120}
+    <Box component="section" aria-label="Filters" sx={{ mb: { xs: 2, md: 0 } }}>
+      <Typography sx={{ ...capsLabelSx, display: { xs: "none", md: "block" }, pt: 1, mb: 2 }}>Filters</Typography>
+      <Button
+        variant="outlined"
+        fullWidth
+        aria-expanded={isOpen}
+        aria-controls={panelId}
+        onClick={() => setIsOpen((open) => !open)}
+        endIcon={<ExpandMoreRoundedIcon sx={{ transform: isOpen ? "rotate(180deg)" : "none" }} />}
+        sx={{ display: { md: "none" }, justifyContent: "space-between" }}
+      >
+        Filters
+      </Button>
+      <Box id={panelId} sx={{ display: { xs: isOpen ? "block" : "none", md: "block" }, pt: { xs: 1.5, md: 0 } }}>
+        <PositionFilterField
+          value={filters.position}
+          onCommit={(position) => updateFilter("position", position)}
         />
-      )}
-
-      <SourceFilterSelect
-        sources={sources}
-        value={filters.source}
-        onChange={(source) => updateFilter("source", source)}
-      />
-
-      {isFullVariant && (
-        <WorkTypeToggle
-          value={filters.workType}
-          onChange={(workType) => updateFilter("workType", workType)}
-        />
-      )}
-
-      {isFullVariant && (
-        <SalaryRangeFields
-          salaryMin={filters.salaryMin}
-          salaryMax={filters.salaryMax}
-          onSalaryMinChange={(salaryMin) => updateFilter("salaryMin", salaryMin)}
-          onSalaryMaxChange={(salaryMax) => updateFilter("salaryMax", salaryMax)}
-        />
-      )}
-
-      <HasSalarySwitch
-        checked={filters.hasSalary}
-        onChange={(hasSalary) => updateFilter("hasSalary", hasSalary)}
-      />
-    </Stack>
+        <FilterGroup label="City">
+          <CommitOnBlurTextField
+            value={filters.city}
+            onCommit={(city) => updateFilter("city", city)}
+            placeholder="City"
+            ariaLabel="City"
+          />
+        </FilterGroup>
+        <FilterGroup label="Job board">
+          <SourceFilterSelect
+            sources={sources}
+            value={filters.source}
+            onChange={(source) => updateFilter("source", source)}
+          />
+        </FilterGroup>
+        <FilterGroup label="Work type">
+          <WorkTypeToggle value={filters.workType} onChange={(workType) => updateFilter("workType", workType)} />
+        </FilterGroup>
+        <FilterGroup label="Salary (Kč / month)">
+          <SalaryRangeFields
+            salaryMin={filters.salaryMin}
+            salaryMax={filters.salaryMax}
+            onSalaryMinChange={(salaryMin) => updateFilter("salaryMin", salaryMin)}
+            onSalaryMaxChange={(salaryMax) => updateFilter("salaryMax", salaryMax)}
+          />
+        </FilterGroup>
+        <Box sx={{ mt: 0.5, color: ui.text }}>
+          <HasSalaryCheckbox
+            checked={filters.hasSalary}
+            onChange={(hasSalary) => updateFilter("hasSalary", hasSalary)}
+          />
+        </Box>
+      </Box>
+    </Box>
   );
 }

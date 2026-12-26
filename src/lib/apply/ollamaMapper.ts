@@ -4,7 +4,7 @@ import { describeField, resolveValue, type FieldDescriptor, type FieldValue, typ
 import type { ApplyJob, ApplyProfile } from "./types";
 import { errorMessage } from "@/lib/guards";
 import { foldDiacritics } from "@/lib/text";
-import { loadVoice, samplesForPrompt, voiceGuard, type VoiceConfig, type VoiceLang } from "./voice";
+import { applicationStyleSamples, loadVoice, samplesForPrompt, voiceGuard, type VoiceConfig, type VoiceLang } from "./voice";
 
 const MAPPABLE_KEYS = [
   "fullName",
@@ -336,8 +336,59 @@ export function signatureFor(profile: ApplyProfile): string {
 
 function neutralExample(czech: boolean, first: string): string {
   return czech
-    ? `Příklad tónu (jiná pozice, jen pro styl, neopisuj obsah):\nDobrý den,\n\nhlásím se na pozici backend vývojáře. Poslední dva roky dělám hlavně Node a Postgres, naposledy fakturační službu pro menší e-shop, od návrhu po provoz. Zaujalo mě, že u vás je i trochu infrastruktury, to mě baví.\n\nDíky,\n${first}`
-    : `Example of the tone (different role, style only, do not copy the content):\nHi,\n\nI'm applying for the backend role. For the last two years it's been mostly Node and Postgres, most recently a billing service for a small shop, from design to running it. The bit of infrastructure work in the posting is what caught my eye.\n\nThanks,\n${first}`;
+    ? `Příklad tónu (jiná pozice, jen pro styl, neopisuj obsah):\nDobrý den,\n\nhlásím se na pozici backend vývojáře. Poslední dva roky dělám hlavně Node a Postgres, naposledy fakturační službu pro menší e-shop, od návrhu po provoz. Líbí se mi, že u vás máte vlastní produkt a že k němu patří i kus infrastruktury, to bych si rád vyzkoušel.\n\nDíky za přečtení, rád se ozvu.\n${first}`
+    : `Example of the tone (different role, style only, do not copy the content):\nHi,\n\nI'm applying for the backend role. For the last two years it's been mostly Node and Postgres, most recently a billing service for a small shop, from design to running it. I like that you have a product of your own and that a bit of infrastructure work comes with it; that's something I'd enjoy getting into.\n\nThanks for reading, happy to talk more.\n${first}`;
+}
+
+const PROPER_NOUN = /(?<![.!?]\s)(?<!^)(?<!\n)\b\p{Lu}[\p{L}\d]{2,}(?:\.[\p{L}\d]+)?\b/gmu;
+const PROPER_NOUN_STOPWORDS = new Set(["dobrý", "den", "díky", "hi", "hello", "thanks", "react", "typescript", "javascript", "node", "python", "java", "docker", "postgres", "linux", "git"]);
+
+export function unknownProperNouns(draft: string, cvText: string, allow: string[]): string[] {
+  const known = `${cvText} ${allow.join(" ")}`.toLowerCase();
+  const found = new Set<string>();
+  for (const line of draft.split("\n")) {
+    for (const token of line.match(PROPER_NOUN) ?? []) {
+      const lower = token.toLowerCase();
+      if (PROPER_NOUN_STOPWORDS.has(lower) || line.trim().startsWith(token)) continue;
+      if (!known.includes(lower)) found.add(token);
+    }
+  }
+  return [...found];
+}
+
+const GrammarVerdict = z.object({
+  ok: z.boolean(),
+  problems: z.array(z.string()),
+  corrected: z.string(),
+});
+
+async function proofreadCzech(text: string, model: string): Promise<{ ok: boolean; text: string; problems: string[] }> {
+  try {
+    const verdict = await ollamaChatJson(
+      [
+        {
+          role: "system",
+          content:
+            "Jsi korektor češtiny. Dostaneš krátkou zprávu. Vrať JSON: ok = true jen když je text gramaticky správný a čitelný; problems = seznam neexistujících slov, rozbitých frází nebo nesrozumitelných vět (prázdný, když ok); corrected = text s opravenou gramatikou, pravopisem, pády, předložkami a slovosledem, jinak beze změny obsahu, délky, uvolněného tónu, oslovení, podpisu a členění na řádky. Technické výrazy, které vývojáři běžně používají (frontend, backend, deploy, merge, React, TypeScript a podobně), nech být. Nepřidávej zdvořilostní fráze.",
+        },
+        { role: "user", content: text },
+      ],
+      GrammarVerdict,
+      { model, temperature: 0, numCtx: 4096, keepAlive: "10m", signal: AbortSignal.timeout(90_000) },
+    );
+    const corrected = cleanDraft(verdict.corrected);
+    const sameShape = draftIsUsable(corrected) && Math.abs(corrected.length - text.length) <= text.length * 0.35;
+    if (!verdict.ok && !sameShape) return { ok: false, text, problems: verdict.problems };
+    return { ok: true, text: sameShape ? corrected : text, problems: verdict.ok ? [] : verdict.problems };
+  } catch {
+    return { ok: true, text, problems: [] };
+  }
+}
+
+function roleSwappedSample(sample: string, czech: boolean, title: string): string {
+  const role = plain(title).replace(/\s*\(.*?\)\s*/g, " ").trim();
+  if (czech) return sample.replace(/hlásím se na (\S+ )?pozici[^.]*\./i, `hlásím se na pozici ${role}.`).replace(/mám zájem o (\S+ )?pozici[^.]*\./i, `mám zájem o pozici ${role}.`);
+  return sample.replace(/applying for the [^.]*\./i, `applying for the ${role} role.`).replace(/like to join as [^.]*\./i, `like to join as ${role}.`);
 }
 
 function buildPrompt(input: {
@@ -354,8 +405,8 @@ function buildPrompt(input: {
   const first = signatureFor(profile);
   const samples = samplesForPrompt(voice, czech ? "cs" : "en");
   const system = czech
-    ? `Píšeš krátkou zprávu do formuláře k pracovní nabídce za vývojáře, který se podepisuje "${first}", a musí znít jako on: v klidu, bez pozérství, o tu práci má zájem, ale nepřehání, příjemný na pokec. Piš v první osobě, jako on sám. Krátké věty. Jedna konkrétní, nenucená věc k téhle pozici nebo stacku. Žádný výčet dovedností (to má v životopise), žádné chválení firmy, žádné personalistické fráze, žádné opakování inzerátu, žádné emoji, žádné vykřičníky, žádné lomítkové tvary jako rád/a. Jen fakta ze životopisu. Výstup je čistý text bez markdownu.`
-    : `You write a short message into a job application form for a developer who signs as "${first}", and it has to sound like him: relaxed, lowkey, into the work without overdoing it, easy to be around. Write in the first person, as him. Short sentences. One concrete, casual hook about this particular role or stack. No skill lists (the CV does that), no praising the company, no HR phrasing, no echoing the ad, no emoji, no exclamation marks. Only facts from the CV. Plain text, no markdown.`;
+    ? `Píšeš krátkou zprávu do formuláře k pracovní nabídce za vývojáře, který se podepisuje "${first}", a musí znít jako on: vřelý a přátelský k lidem, kterým píše, opravdu ho zajímá, co dělají (jejich produkt, tým, problém), v klidu, skromný, s jednou lehkou větou nadšení, nikdy stroze, nikdy jako příkaz, nikdy zahleděný do sebe. Piš v první osobě, jako on sám, gramaticky správnou češtinou. Krátké věty. Jedna konkrétní věc k téhle pozici nebo k tomu, co dělají. Žádný výčet dovedností (to má v životopise), žádné podlézání, žádné personalistické fráze, žádné opakování inzerátu, žádné emoji, žádné vykřičníky, žádné lomítkové tvary jako rád/a. Jen fakta ze životopisu; jména firem a projektů jen ta, která jsou v životopise. Zakonči přátelskou větou, například "Díky za přečtení, rád se ozvu.", a pod ní jen jméno. Výstup je čistý text bez markdownu.`
+    : `You write a short message into a job application form for a developer who signs as "${first}", and it has to sound like him: warm and friendly to the people he writes to, genuinely interested in what they do (their product, team, problem), relaxed, modest, with one light line of enthusiasm, never blunt, never commanding, never self-centred. Write in the first person, as him. Short sentences. One concrete thing about this role or about what they do. No skill lists (the CV does that), no flattery, no HR phrasing, no echoing the ad, no emoji, no exclamation marks. Only facts from the CV; company and project names only if they are in the CV. End with a friendly line such as "Thanks for reading, happy to talk more." and the name alone under it. Plain text, no markdown.`;
   const tone = voice.tone.length ? `${czech ? "Pravidla tónu" : "Tone rules"}:\n- ${voice.tone.join("\n- ")}` : "";
   const neverShort = voice.neverSay.slice(0, NEVER_SAY_IN_PROMPT);
   const never = neverShort.length ? `${czech ? "Nikdy nepoužij" : "Never use"}: ${neverShort.join("; ")}` : "";
@@ -363,7 +414,9 @@ function buildPrompt(input: {
     ? `${czech ? "Takhle píše (ukázky jeho vlastních zpráv; drž jejich tón a stavbu, neopisuj obsah)" : "This is how he writes (his own messages; keep the tone and structure, do not copy the content)"}:\n${samples.map((s, i) => `--- ${i + 1}\n${s.text}`).join("\n")}\n---`
     : neutralExample(czech, first);
   const { minWords, maxWords } = voice.limits;
-  const closing = czech ? `Poslední řádek je jen "${first}". Před ním může být "Díky," nebo nic.` : `The last line is just "${first}". Before it, "Thanks," or nothing.`;
+  const closing = czech
+    ? `Předposlední řádek je přátelské rozloučení (například "Díky za přečtení, rád se ozvu."), poslední řádek je jen "${first}".`
+    : `The second to last line is a friendly closing (for example "Thanks for reading, happy to talk more."), the last line is just "${first}".`;
   const structure = samples.length
     ? czech
       ? "Stavbu zprávy převezmi z ukázek, ne ze šablony."
@@ -454,8 +507,24 @@ export async function draftFreeText(
         forbidden = [...new Set([...forbidden, ...problems.filter((p) => !p.startsWith("too long") && !p.startsWith("skill list"))])];
         continue;
       }
-      const polished = czech ? await proofreadCzech(text, model) : text;
-      const shaped = enforceShape(polished, czech, signature, profile.name);
+      if (cv) {
+        const nouns = unknownProperNouns(text, profile.cvText ?? "", allow);
+        if (nouns.length > 0) {
+          onReject(`${model} t=${temperature}: names not in the CV: ${nouns.join(", ")}`);
+          forbidden = [...new Set([...forbidden, ...nouns])];
+          continue;
+        }
+      }
+      let polishedText = text;
+      if (czech) {
+        const grammar = await proofreadCzech(text, model);
+        if (!grammar.ok) {
+          onReject(`${model} t=${temperature}: grammar: ${grammar.problems.join(", ") || "unreadable"}`);
+          continue;
+        }
+        polishedText = grammar.text;
+      }
+      const shaped = enforceShape(polishedText, czech, signature, profile.name);
       const verdict = await voiceGuard(shaped, lang, voice);
       if (!verdict.ok) {
         onReject(`${model} t=${temperature}: voice (similarity ${verdict.similarity} < ${verdict.threshold})`);
@@ -471,6 +540,11 @@ export async function draftFreeText(
   if (bestByVoice) {
     onReject(`voice guard never passed; keeping the closest draft (similarity ${bestByVoice.similarity})`);
     return { text: bestByVoice.text, model, lang };
+  }
+  const fallbackSample = applicationStyleSamples(voice, lang).find((s) => s.source === "user") ?? applicationStyleSamples(voice, lang)[0];
+  if (fallbackSample) {
+    onReject("no draft passed; using an approved sample with the role swapped in");
+    return { text: enforceShape(roleSwappedSample(fallbackSample.text, czech, title), czech, signature, profile.name), model: "sample", lang };
   }
   if (cv) return draftFreeText(field, { ...profile, cvText: null }, job, onReject);
   return null;
@@ -521,23 +595,3 @@ export function enforceShape(text: string, czech: boolean, signature: string, fu
   return lines.join("\n").replace(/\n{3,}/g, "\n\n").trim();
 }
 
-async function proofreadCzech(text: string, model: string): Promise<string> {
-  try {
-    const raw = await ollamaChat(
-      [
-        {
-          role: "system",
-          content:
-            "Jsi korektor češtiny. Oprav jen gramatiku, pravopis, pády, předložky a slovosled. Technické výrazy, které vývojáři běžně používají (frontend, backend, deploy, merge, React, TypeScript a podobně), nech být. Zachovej obsah, délku, uvolněný tón, oslovení, podpis a členění na řádky; nepřidávej zdvořilostní fráze ani nic jiného. Vrať pouze opravený text bez komentáře.",
-        },
-        { role: "user", content: text },
-      ],
-      { model, temperature: 0, numCtx: 4096, keepAlive: "10m", signal: AbortSignal.timeout(90_000) },
-    );
-    const polished = cleanDraft(raw);
-    const sameShape = Math.abs(polished.length - text.length) <= text.length * 0.35;
-    return draftIsUsable(polished) && sameShape ? polished : text;
-  } catch {
-    return text;
-  }
-}

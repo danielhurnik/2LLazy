@@ -52,7 +52,7 @@ export function CalendarEventDialog({
             size="small"
             value={form.title}
             onChange={(e) => updateForm({ title: e.target.value })}
-            placeholder="e.g. Interview prep, Networking call, HR screening"
+            placeholder="e.g. Interview prep or HR screening"
             fullWidth
             autoFocus
           />

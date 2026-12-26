@@ -1,11 +1,12 @@
 {
   "tone": [
-    "relaxed and lowkey, like a message to someone you'd be fine grabbing a coffee with",
-    "enthusiastic about the work, never gushing about the company",
-    "concrete: one real thing about this job or this stack, in plain words",
-    "short sentences, first person, no filler, no sales pitch",
-    "Czech: 'Dobrý den,' then lowercase continuation; close with 'Díky,' or just the name",
-    "English: 'Hi,' then plain prose; close with 'Thanks,' or just the name"
+    "warm and friendly to the reader: write to people you would like to work with, not to a form",
+    "genuinely interested in them: one concrete thing about their product, team or problem that caught your eye",
+    "one light line of enthusiasm, believable, never gushing or salesy",
+    "relaxed, not blunt: no dry one-liners, no commands, no self-centred framing like 'it suits me'",
+    "short sentences, first person, plain words, no filler, no skill lists (the CV does that)",
+    "Czech: 'Dobrý den,' then lowercase continuation; close with a friendly line like 'Díky za přečtení, rád se ozvu.' then the name",
+    "English: 'Hi,' then plain prose; close with a friendly line like 'Thanks for reading, happy to talk more.' then the name"
   ],
   "limits": { "minWords": 40, "maxWords": 80, "paragraphs": 2 },
   "neverSay": [
@@ -18,6 +19,10 @@
     "těším se na",
     "rád/a",
     "dozvěděl/a",
+    "hodí se mi",
+    "zkrátka",
+    "it fits me",
+    "suits me",
     "I am writing to",
     "I would like to apply",
     "I would like to express",

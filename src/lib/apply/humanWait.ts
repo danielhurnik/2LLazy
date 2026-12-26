@@ -6,7 +6,7 @@ import { MS_PER_MINUTE, MS_PER_SECOND } from "@/lib/time";
 import type { FieldDescriptor } from "./fieldMatcher";
 import { scanPage, type PageScan } from "./fieldScanner";
 import { notifyNeedsYou } from "./notify";
-import { isConfirmed } from "./pageActions";
+import { isConfirmed, isEmptyScan, settle } from "./pageActions";
 import { ApplyAbort, type ApplyContext } from "./types";
 
 export type BlockerReason = "captcha" | "login";
@@ -17,6 +17,7 @@ export const POLL_MS = 2 * MS_PER_SECOND;
 export const WAIT_MINUTES = Math.max(1, Number(process.env.APPLY_HUMAN_WAIT_MINUTES ?? "15") || 15);
 const REVIEW_WAIT_MINUTES = Math.max(1, Number(process.env.APPLY_REVIEW_WAIT_MINUTES ?? "60") || 60);
 const REVIEW_FILE = "review.json";
+const STABLE_CONFIRMATIONS = 2;
 const CAPTCHA_RESPONSE_FIELDS = 'textarea[name="g-recaptcha-response"], textarea[name="h-captcha-response"], input[name="cf-turnstile-response"]';
 const INVISIBLE_CAPTCHA = /size=invisible|grecaptcha-badge/i;
 
@@ -72,6 +73,12 @@ export function requestResumeAll(applicationIds: Iterable<string>): number {
 
 export function waitingApplicationIds(): string[] {
   return [...waitingRuns.keys()];
+}
+
+export async function resumableWaitCount(userId: string): Promise<number> {
+  const ids = [...waitingRuns.entries()].filter(([, reason]) => reason !== "review").map(([id]) => id);
+  if (ids.length === 0) return 0;
+  return prisma.application.count({ where: { id: { in: ids }, userId } }).catch(() => 0);
 }
 
 export function waitingReason(applicationId: string): WaitReason | null {
@@ -244,6 +251,8 @@ export async function waitForReview(ctx: ApplyContext, input: ReviewInput): Prom
     await ctx.page.bringToFront().catch(() => undefined);
     void notifyNeedsYou({ host: hostOfPage(ctx.page), company: ctx.job.company, reason });
     let knownPages = countPages(ctx.page);
+    let lastUrl = ctx.page.url();
+    let confirmStreak = 0;
     while (Date.now() < deadline) {
       await new Promise((resolve) => setTimeout(resolve, POLL_MS));
       if (ctx.page.isClosed()) throw new ApplyAbort("NEEDS_MANUAL", "The apply window was closed before sending; open the posting and send it yourself");
@@ -252,12 +261,22 @@ export async function waitForReview(ctx: ApplyContext, input: ReviewInput): Prom
       knownPages = pagesNow;
       if (takeFocus(ctx.applicationId) || takeResume(ctx.applicationId)) await ctx.page.bringToFront().catch(() => undefined);
       const outcome = takeOutcome(ctx.applicationId);
-      if (outcome === "DISCARDED") throw new ApplyAbort("NEEDS_MANUAL", "You discarded this application");
+      if (outcome === "DISCARDED") throw new ApplyAbort("PENDING", `Discarded by you ${new Date().toISOString().slice(0, 10)}`);
+      const urlNow = ctx.page.url();
+      if (urlNow !== lastUrl) await settle(ctx.page);
+      lastUrl = urlNow;
       const scan = await scanPage(ctx.page);
+      if (outcome === "SENT") {
+        result = { outcome: "sent", finalMessage: currentMessage(scan, input.messageField) ?? lastMessage, scan };
+        ctx.evidence.log("sent by the user (marked as sent)");
+        break;
+      }
+      if (isEmptyScan(scan)) continue;
       lastMessage = currentMessage(scan, input.messageField) ?? lastMessage;
-      if (outcome === "SENT" || isConfirmed(input.before, scan, input.filledSelectors)) {
-        result = { outcome: outcome === "SENT" ? "sent" : "confirmed", finalMessage: lastMessage, scan };
-        ctx.evidence.log(`sent by the user (${result.outcome})`);
+      confirmStreak = isConfirmed(input.before, scan, input.filledSelectors) ? confirmStreak + 1 : 0;
+      if (confirmStreak >= STABLE_CONFIRMATIONS) {
+        result = { outcome: "confirmed", finalMessage: lastMessage, scan };
+        ctx.evidence.log("sent by the user (confirmation seen on two scans)");
         break;
       }
     }
@@ -274,5 +293,8 @@ export async function waitForReview(ctx: ApplyContext, input: ReviewInput): Prom
     ctx.emit({ type: "resumed", message: "Sent" });
     return result;
   }
-  throw new ApplyAbort("NEEDS_MANUAL", `You did not send it within ${REVIEW_WAIT_MINUTES} minutes; the window stays open`);
+  throw new ApplyAbort(
+    "NEEDS_MANUAL",
+    `You did not send it within ${REVIEW_WAIT_MINUTES} minutes; the window stays open, and if you send it later mark the application as Applied yourself`,
+  );
 }

@@ -283,7 +283,7 @@ test.describe("7 — App Health Checks", () => {
   test("/dashboard loads application list or empty state", async ({ page }) => {
     await openOrSkipWhenLoggedOut(page, "/dashboard");
 
-    await expect(page.locator("h4, h5, h6").first()).toBeVisible({ timeout: PAGE_HEADING_TIMEOUT_MS });
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible({ timeout: PAGE_HEADING_TIMEOUT_MS });
   });
 
   test("/stats page renders without crashing", async ({ page }) => {

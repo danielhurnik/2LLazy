@@ -3,6 +3,8 @@ import type { CalendarEvent, Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import type { CalendarEntry } from "@/types";
 import { MS_PER_DAY } from "@/lib/time";
+import { hasCalendarSync, listGCalEvents } from "@/lib/googleCalendar";
+import { mergeCalendarEntries, upcomingWindow, type DateRange, type GoogleCalendarEvent } from "@/lib/googleCalendarData";
 
 const INTERVIEWS_TAG = "interviews";
 export const interviewTag = (userId: string) => `${INTERVIEWS_TAG}:${userId}`;
@@ -16,13 +18,13 @@ const INTERVIEW_INCLUDE = {
 
 type InterviewWithJob = Prisma.InterviewGetPayload<{ include: typeof INTERVIEW_INCLUDE }>;
 
-function monthWindowInEveryTimezone(month: number, year: number) {
+function monthWindowInEveryTimezone(month: number, year: number): DateRange {
   const monthStartUtc = Date.UTC(year, month - 1, 1);
   const nextMonthStartUtc = Date.UTC(year, month, 1);
   return {
     gte: new Date(monthStartUtc - PADDING_COVERING_EVERY_UTC_OFFSET_MS),
     lt: new Date(nextMonthStartUtc + PADDING_COVERING_EVERY_UTC_OFFSET_MS),
-  } satisfies Prisma.DateTimeFilter;
+  };
 }
 
 function toInterviewEntry(interview: InterviewWithJob): CalendarEntry {
@@ -48,8 +50,11 @@ function toEventEntry(event: CalendarEvent): CalendarEntry {
   };
 }
 
-const byScheduledAt = (a: CalendarEntry, b: CalendarEntry) =>
-  new Date(a.scheduledAt).getTime() - new Date(b.scheduledAt).getTime();
+async function findUpcomingGoogleEvents(userId: string, monthWindow: DateRange): Promise<GoogleCalendarEvent[]> {
+  const window = upcomingWindow(new Date(), monthWindow);
+  if (!window || !(await hasCalendarSync(userId))) return [];
+  return listGCalEvents(userId, window);
+}
 
 async function findCalendarEntriesForMonth(
   userId: string,
@@ -58,7 +63,7 @@ async function findCalendarEntriesForMonth(
 ): Promise<CalendarEntry[]> {
   const scheduledAt = monthWindowInEveryTimezone(month, year);
 
-  const [interviews, events] = await Promise.all([
+  const [interviews, events, googleEvents] = await Promise.all([
     prisma.interview.findMany({
       where: { scheduledAt, application: { userId } },
       include: INTERVIEW_INCLUDE,
@@ -68,9 +73,15 @@ async function findCalendarEntriesForMonth(
       where: { userId, scheduledAt },
       orderBy: { scheduledAt: "asc" },
     }),
+    findUpcomingGoogleEvents(userId, scheduledAt),
   ]);
 
-  return [...interviews.map(toInterviewEntry), ...events.map(toEventEntry)].sort(byScheduledAt);
+  const mirroredGoogleEventIds = [...interviews, ...events].map((row) => row.googleCalendarEventId);
+  return mergeCalendarEntries(
+    [...interviews.map(toInterviewEntry), ...events.map(toEventEntry)],
+    googleEvents,
+    mirroredGoogleEventIds,
+  );
 }
 
 export function getCalendarEntriesForMonth(userId: string, month: number, year: number) {

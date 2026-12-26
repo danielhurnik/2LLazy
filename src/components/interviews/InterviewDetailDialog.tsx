@@ -30,7 +30,7 @@ interface Props {
 
 function DetailRow({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <Typography variant="body2">
+    <Typography>
       <strong>{label}</strong> {children}
     </Typography>
   );
@@ -45,7 +45,7 @@ export function InterviewDetailDialog({ entry, onClose, onEdit }: Props) {
     <Dialog open onClose={onClose} maxWidth="sm" fullWidth>
       <DialogTitle sx={{ display: "flex", alignItems: "center", gap: 1, flexWrap: "wrap" }}>
         {entry.title}
-        <Chip label={typeChip.label} size="small" color={typeChip.color} sx={{ ml: 1 }} />
+        <Chip label={typeChip.label} color={typeChip.color} />
       </DialogTitle>
       <DialogContent>
         <Stack spacing={1.5} sx={{ mt: 1 }}>

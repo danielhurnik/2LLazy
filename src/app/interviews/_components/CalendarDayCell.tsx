@@ -1,47 +1,80 @@
-import { Box, ButtonBase, Stack, Typography, alpha } from "@mui/material";
+import { Box, ButtonBase, Stack } from "@mui/material";
 import dayjs from "dayjs";
 import type { CalendarEntry } from "@/types";
-import { ui, fonts } from "@/theme/tokens";
+import { ui } from "@/theme/tokens";
 
 const DAYS_PER_WEEK = 7;
-const DAY_BADGE_SIZE_PX = 22;
-const WEEKEND_BACKGROUND = "rgba(0,0,0,0.14)";
+const DAY_BADGE_SIZE_PX = 28;
 const ENTRY_TIME_FORMAT = "HH:mm";
 
-const ENTRY_TONE: Record<CalendarEntry["type"], string> = {
-  interview: ui.green,
-  event: ui.blue,
+export const ENTRY_COLORS: Record<CalendarEntry["type"], { color: string; backgroundColor: string }> = {
+  interview: { color: ui.green, backgroundColor: ui.successBg },
+  event: { color: ui.blue, backgroundColor: ui.infoBg },
 };
 
 interface Props {
   dayNum: number;
+  dateLabel: string;
   isCurrentMonth: boolean;
   isToday: boolean;
   isWeekend: boolean;
   entries: CalendarEntry[];
   onEntryClick: (entry: CalendarEntry) => void;
-  onDayDoubleClick: (dayNum: number) => void;
+  onDayOpen: (dayNum: number) => void;
 }
 
-function DayNumberBadge({ dayNum, isToday }: { dayNum: number; isToday: boolean }) {
+interface DayButtonProps {
+  dayNum: number;
+  dateLabel: string;
+  isToday: boolean;
+  entryCount: number;
+  onOpen: () => void;
+}
+
+const describeEntryCount = (count: number) => (count === 0 ? "" : `, ${count} scheduled`);
+
+function DayButton({ dayNum, dateLabel, isToday, entryCount, onOpen }: DayButtonProps) {
   return (
-    <Typography
+    <ButtonBase
+      aria-label={`Add event on ${dateLabel}${describeEntryCount(entryCount)}`}
+      aria-current={isToday ? "date" : undefined}
+      onClick={onOpen}
+      onDoubleClick={(event) => event.stopPropagation()}
       sx={{
-        width: DAY_BADGE_SIZE_PX,
-        height: DAY_BADGE_SIZE_PX,
-        mb: 0.5,
-        borderRadius: "50%",
-        textAlign: "center",
-        lineHeight: `${DAY_BADGE_SIZE_PX}px`,
-        fontFamily: fonts.mono,
-        fontSize: "0.75rem",
-        fontWeight: isToday ? 700 : 400,
-        backgroundColor: isToday ? ui.accent : "transparent",
-        color: isToday ? ui.accentInk : ui.textMuted,
+        flexDirection: { xs: "column", md: "row" },
+        width: { xs: "100%", md: DAY_BADGE_SIZE_PX },
+        minHeight: { xs: 44, md: DAY_BADGE_SIZE_PX },
+        borderRadius: 1,
+        fontSize: "0.875rem",
+        fontVariantNumeric: "tabular-nums",
+        "&.Mui-focusVisible": { outlineOffset: -2 },
       }}
     >
-      {dayNum}
-    </Typography>
+      <Box
+        component="span"
+        sx={{
+          display: "grid",
+          placeItems: "center",
+          width: DAY_BADGE_SIZE_PX,
+          height: DAY_BADGE_SIZE_PX,
+          borderRadius: "50%",
+          fontWeight: isToday ? 700 : 400,
+          backgroundColor: isToday ? ui.masthead : "transparent",
+          color: isToday ? ui.accentInk : ui.text,
+          "&:hover": isToday ? {} : { backgroundColor: ui.hover },
+        }}
+      >
+        {dayNum}
+      </Box>
+      {entryCount > 0 && (
+        <Box
+          component="span"
+          sx={{ display: { md: "none" }, px: 0.75, borderRadius: 1, fontSize: "0.75rem", fontWeight: 700, ...ENTRY_COLORS.interview }}
+        >
+          {entryCount}
+        </Box>
+      )}
+    </ButtonBase>
   );
 }
 
@@ -52,34 +85,26 @@ function CalendarEntryButton({
   entry: CalendarEntry;
   onClick: (entry: CalendarEntry) => void;
 }) {
-  const tone = ENTRY_TONE[entry.type];
+  const time = dayjs(entry.scheduledAt).format(ENTRY_TIME_FORMAT);
   return (
     <ButtonBase
-      onClick={(e) => {
-        e.stopPropagation();
-        onClick(entry);
-      }}
+      onClick={() => onClick(entry)}
+      onDoubleClick={(event) => event.stopPropagation()}
+      aria-label={`${entry.type === "interview" ? "Interview" : "Event"}, ${time} ${entry.title}`}
       sx={{
         display: "block",
         width: "100%",
         textAlign: "left",
         px: 0.75,
         py: 0.25,
-        fontSize: "0.6875rem",
-        lineHeight: 1.5,
-        color: ui.text,
-        whiteSpace: "nowrap",
-        overflow: "hidden",
-        textOverflow: "ellipsis",
-        borderLeft: `2px solid ${tone}`,
-        borderRadius: "0 3px 3px 0",
-        backgroundColor: alpha(tone, 0.1),
-        "&:hover": { backgroundColor: alpha(tone, 0.18) },
+        fontSize: "0.8125rem",
+        lineHeight: "20px",
+        overflowWrap: "anywhere",
+        ...ENTRY_COLORS[entry.type],
+        "&:hover": { boxShadow: "inset 0 0 0 1px currentColor" },
       }}
     >
-      <Box component="span" sx={{ fontFamily: fonts.mono, color: ui.textMuted, mr: 0.5 }}>
-        {dayjs(entry.scheduledAt).format(ENTRY_TIME_FORMAT)}
-      </Box>
+      <Box component="span" sx={{ fontWeight: 700, mr: 0.5 }}>{time}</Box>
       {entry.title}
     </ButtonBase>
   );
@@ -87,29 +112,38 @@ function CalendarEntryButton({
 
 export function CalendarDayCell({
   dayNum,
+  dateLabel,
   isCurrentMonth,
   isToday,
   isWeekend,
   entries,
   onEntryClick,
-  onDayDoubleClick,
+  onDayOpen,
 }: Props) {
+  const isShadedWeekend = isWeekend && isCurrentMonth;
   return (
     <Box
-      onDoubleClick={() => isCurrentMonth && onDayDoubleClick(dayNum)}
+      onDoubleClick={() => isCurrentMonth && onDayOpen(dayNum)}
       sx={{
-        minHeight: 96,
-        p: 0.75,
+        minWidth: 0,
+        minHeight: { xs: 44, md: 96 },
+        p: { xs: 0, md: 0.75 },
         borderRight: `1px solid ${ui.line}`,
         borderBottom: `1px solid ${ui.line}`,
         [`&:nth-of-type(${DAYS_PER_WEEK}n)`]: { borderRight: "none" },
-        backgroundColor: isWeekend ? WEEKEND_BACKGROUND : "transparent",
-        cursor: isCurrentMonth ? "pointer" : "default",
-        "&:hover": isCurrentMonth ? { backgroundColor: ui.hover } : {},
+        backgroundColor: isShadedWeekend ? `${ui.raised}66` : "transparent",
       }}
     >
-      {isCurrentMonth && <DayNumberBadge dayNum={dayNum} isToday={isToday} />}
-      <Stack spacing={0.5}>
+      {isCurrentMonth && (
+        <DayButton
+          dayNum={dayNum}
+          dateLabel={dateLabel}
+          isToday={isToday}
+          entryCount={entries.length}
+          onOpen={() => onDayOpen(dayNum)}
+        />
+      )}
+      <Stack spacing={0.5} sx={{ mt: 0.5, display: { xs: "none", md: "flex" } }}>
         {entries.map((entry) => (
           <CalendarEntryButton key={entry.id} entry={entry} onClick={onEntryClick} />
         ))}

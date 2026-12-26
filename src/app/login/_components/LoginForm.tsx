@@ -1,11 +1,11 @@
 "use client";
 
-import { Box, Button, TextField, Typography } from "@mui/material";
+import { Alert, Box, Button, TextField, Typography } from "@mui/material";
 import GoogleIcon from "@mui/icons-material/Google";
 import { signIn } from "next-auth/react";
 import { useState, type SubmitEvent } from "react";
 import { Wordmark } from "@/components/ui/Wordmark";
-import { ui, fonts } from "@/theme/tokens";
+import { ui } from "@/theme/tokens";
 
 const POST_LOGIN_PATH = "/";
 const CREDENTIALS_MISMATCH_MESSAGE = "That email and password don't match.";
@@ -46,50 +46,60 @@ export function LoginForm({ error }: LoginFormProps) {
 
   return (
     <Box
+      component="main"
       sx={{
-        minHeight: "100vh",
-        display: "flex",
-        alignItems: "center",
+        minHeight: "100dvh",
+        display: "grid",
+        alignContent: { xs: "start", md: "center" },
         justifyContent: "center",
+        gridTemplateColumns: { xs: "minmax(0, 1fr)", md: "400px 360px" },
+        columnGap: 15,
+        rowGap: 3,
         px: 2,
-        py: 6,
+        py: { xs: 2, md: 6 },
       }}
     >
-      <Box sx={{ width: "100%", maxWidth: 340 }}>
-        <Wordmark size={22} />
-
-        <Typography variant="h5" component="h1" sx={{ mt: 3.5 }}>
+      <Box>
+        <Box sx={{ display: "flex", alignItems: "center", height: 64, px: 2, backgroundColor: ui.masthead }}>
+          <Wordmark />
+        </Box>
+        <Typography
+          variant="h1"
+          sx={{ mt: 3, fontSize: { xs: "1.875rem", md: "3.5rem" }, lineHeight: { xs: "36px", md: "60px" } }}
+        >
           For people too lazy to apply by hand.
         </Typography>
-        <Typography variant="body2" sx={{ mt: 1, color: ui.textMuted }}>
+        <Typography sx={{ mt: 1.5, color: ui.textMuted }}>
           Searches seven Czech job boards at once, ranks what fits, and keeps track of
           everything you send.
         </Typography>
+      </Box>
 
+      <Box sx={{ alignSelf: "center" }}>
         <Button
           variant="outlined"
+          size="large"
           fullWidth
           onClick={() => signIn("google", { callbackUrl: POST_LOGIN_PATH })}
           startIcon={<GoogleIcon />}
-          sx={{ mt: 4, py: 1 }}
         >
           Continue with Google
         </Button>
 
         <Box sx={{ display: "flex", alignItems: "center", gap: 1.5, my: 2.5 }}>
           <HairlineRule />
-          <Typography sx={{ fontFamily: fonts.mono, fontSize: "0.6875rem", color: ui.textFaint }}>
-            or with email
-          </Typography>
+          <Typography variant="body2" sx={{ color: ui.textMuted }}>or with email</Typography>
           <HairlineRule />
         </Box>
 
         <Box
           component="form"
           onSubmit={handleCredentialsSubmit}
-          sx={{ display: "flex", flexDirection: "column", gap: 1.5 }}
+          sx={{ display: "flex", flexDirection: "column", gap: 2 }}
         >
+          {visibleError && <Alert severity="error">{visibleError}</Alert>}
           <TextField
+            id="login-email"
             label="Email"
             type="email"
             size="small"
@@ -100,6 +110,7 @@ export function LoginForm({ error }: LoginFormProps) {
             inputProps={{ "data-testid": "credentials-email" }}
           />
           <TextField
+            id="login-password"
             label="Password"
             type="password"
             size="small"
@@ -109,12 +120,7 @@ export function LoginForm({ error }: LoginFormProps) {
             required
             inputProps={{ "data-testid": "credentials-password" }}
           />
-          {visibleError && (
-            <Typography role="alert" variant="body2" sx={{ color: ui.red }}>
-              {visibleError}
-            </Typography>
-          )}
-          <Button type="submit" variant="contained" fullWidth disabled={submitting} sx={{ py: 1 }}>
+          <Button type="submit" size="large" variant="contained" fullWidth disabled={submitting} aria-busy={submitting}>
             {submitting ? "Signing in…" : "Sign in"}
           </Button>
         </Box>

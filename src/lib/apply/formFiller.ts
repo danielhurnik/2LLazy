@@ -216,6 +216,16 @@ async function fillFields(ctx: ApplyContext, scan: PageScan, plan: FillPlan): Pr
 
 const READBACK_PREFIX_CHARS = 40;
 
+async function setRichTextThroughDom(locator: Locator, value: string): Promise<void> {
+  await locator.evaluate((el, next) => {
+    const editor = el as HTMLElement;
+    editor.focus();
+    editor.textContent = next;
+    editor.dispatchEvent(new Event("input", { bubbles: true }));
+    editor.dispatchEvent(new Event("change", { bubbles: true }));
+  }, value);
+}
+
 async function readBack(scan: PageScan, fill: PlannedFill): Promise<string> {
   const locator = locatorFor(scan, fill.field);
   const text = fill.field.type === "richtext" ? await locator.innerText({ timeout: 3_000 }) : await locator.inputValue({ timeout: 3_000 });
@@ -228,7 +238,8 @@ async function verifyTextLanded(ctx: ApplyContext, scan: PageScan, fill: Planned
   let actual = await readBack(scan, fill).catch(() => "");
   if (landed(actual)) return;
   ctx.evidence.log(`readback mismatch on ${describeField(fill.field)}: "${actual.slice(0, 60)}"; retrying through the DOM`);
-  if (fill.field.type !== "richtext") await setValueThroughDom(locatorFor(scan, fill.field), expected).catch(() => undefined);
+  if (fill.field.type === "richtext") await setRichTextThroughDom(locatorFor(scan, fill.field), expected).catch(() => undefined);
+  else await setValueThroughDom(locatorFor(scan, fill.field), expected).catch(() => undefined);
   actual = await readBack(scan, fill).catch(() => "");
   if (!landed(actual)) throw new Error(`the field kept "${actual.slice(0, 60)}" instead of the message`);
 }
@@ -308,7 +319,12 @@ export async function runGenericFlow(ctx: ApplyContext, options: GenericFlowOpti
           ctx.evidence.log("sent message saved as a voice sample");
         }
       }
-      return { status: "APPLIED", message: review.outcome === "sent" ? "Sent by you" : "Sent by you (confirmation seen)", submitted: payload };
+      return {
+        status: "APPLIED",
+        message: review.outcome === "sent" ? "Sent by you" : "Sent by you (confirmation seen)",
+        submitted: payload,
+        keepWindowOpen: true,
+      };
     }
     return { status: "APPLIED", message: lastConfirmation, submitted: payload };
   } catch (err) {

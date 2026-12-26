@@ -16,7 +16,7 @@ export function CalendarMonthNav({ currentMonth, isPending, onPrev, onNext }: Pr
       <IconButton size="small" onClick={onPrev} disabled={isPending} aria-label="Previous month">
         <ChevronLeftRoundedIcon fontSize="small" />
       </IconButton>
-      <Typography variant="h6" sx={{ minWidth: 128, textAlign: "center" }}>
+      <Typography aria-live="polite" sx={{ minWidth: 136, textAlign: "center", fontWeight: 700 }}>
         {currentMonth.format("MMMM YYYY")}
       </Typography>
       <IconButton size="small" onClick={onNext} disabled={isPending} aria-label="Next month">

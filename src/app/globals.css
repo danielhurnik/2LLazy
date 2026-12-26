@@ -1,7 +1,6 @@
 :root {
-  color-scheme: dark;
+  color-scheme: light;
   scrollbar-color: var(--line-strong) transparent;
-  scrollbar-width: thin;
 }
 
 *, *::before, *::after {
@@ -10,21 +9,18 @@
 
 html {
   -webkit-text-size-adjust: 100%;
-  text-rendering: optimizeLegibility;
 }
 
 html, body {
   margin: 0;
   padding: 0;
-  height: 100%;
+  min-height: 100%;
   background-color: var(--bg);
   color: var(--text);
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
 }
 
 body {
-  font-family: var(--font-sans), "Segoe UI", system-ui, sans-serif;
+  font-family: var(--font-sans), Arial, sans-serif;
 }
 
 input[type="number"]::-webkit-inner-spin-button,
@@ -42,19 +38,14 @@ input[type="number"] {
   color: var(--accent-ink);
 }
 
-:where(a, button, [role="button"], [role="tab"], [tabindex]:not([tabindex="-1"])):focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
+:where(a, button, [role="button"], [tabindex]:not([tabindex="-1"])):focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 3px;
 }
 
-:where(input, textarea, select, .MuiSelect-select, [role="option"], [role="menuitem"],
-       [role="menu"], [role="listbox"], [role="dialog"], [role="presentation"]):focus-visible {
+:where(input, textarea, select, .MuiSelect-select, [role="menu"], [role="listbox"],
+       [role="dialog"], [role="presentation"]):focus-visible {
   outline: none;
-}
-
-@keyframes rise {
-  from { opacity: 0; transform: translateY(4px); }
-  to   { opacity: 1; transform: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {

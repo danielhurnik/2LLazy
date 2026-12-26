@@ -5,7 +5,7 @@ import { isRecord } from "@/lib/guards";
 
 export type VoiceLang = "cs" | "en";
 
-export type VoiceSampleSource = "user" | "edited";
+export type VoiceSampleSource = "user" | "edited" | "chat";
 
 export interface VoiceSample {
   lang: VoiceLang;
@@ -38,7 +38,8 @@ const SIMILARITY_FLOOR = 0.5;
 const SIMILARITY_CAP = 0.85;
 const MIN_SAMPLES_FOR_GUARD = 5;
 const MAX_SAMPLES_IN_PROMPT = 3;
-const EDITED_ENOUGH_BELOW_SIMILARITY = 0.85;
+const EDITED_MIN_WORDS = 15;
+const EDITED_MIN_SHARE = 0.2;
 
 const DEFAULT_VOICE: VoiceConfig = {
   tone: [],
@@ -54,7 +55,12 @@ const embeddingCache = new Map<string, number[]>();
 
 function sampleOf(value: unknown): VoiceSample | null {
   if (!isRecord(value) || typeof value.text !== "string" || !value.text.trim()) return null;
-  return { lang: value.lang === "en" ? "en" : "cs", text: value.text.trim(), source: value.source === "edited" ? "edited" : "user" };
+  const source: VoiceSampleSource = value.source === "edited" ? "edited" : value.source === "chat" ? "chat" : "user";
+  return { lang: value.lang === "en" ? "en" : "cs", text: value.text.trim(), source };
+}
+
+export function applicationStyleSamples(config: VoiceConfig, lang: VoiceLang): VoiceSample[] {
+  return config.samples.filter((s) => s.lang === lang && s.source !== "chat");
 }
 
 function parseVoice(raw: unknown): VoiceConfig {
@@ -114,7 +120,7 @@ export async function addVoiceSample(sample: VoiceSample): Promise<void> {
 }
 
 export function calibrationActive(config: VoiceConfig): boolean {
-  return config.samples.length < config.calibration.approvedSamplesNeeded;
+  return config.samples.filter((s) => s.source !== "chat").length < config.calibration.approvedSamplesNeeded;
 }
 
 function shuffled<T>(items: T[]): T[] {
@@ -127,8 +133,8 @@ function shuffled<T>(items: T[]): T[] {
 }
 
 export function samplesForPrompt(config: VoiceConfig, lang: VoiceLang): VoiceSample[] {
-  const ofLang = config.samples.filter((s) => s.lang === lang);
-  const handWritten = shuffled(ofLang.filter((s) => s.source !== "edited"));
+  const ofLang = applicationStyleSamples(config, lang);
+  const handWritten = shuffled(ofLang.filter((s) => s.source === "user"));
   const edited = shuffled(ofLang.filter((s) => s.source === "edited"));
   return [...handWritten, ...edited].slice(0, MAX_SAMPLES_IN_PROMPT);
 }
@@ -153,10 +159,30 @@ export function textSimilarity(a: string, b: string): number {
   return (2 * shared) / (left.size + right.size || 1);
 }
 
+function wordBag(text: string): Map<string, number> {
+  const bag = new Map<string, number>();
+  for (const word of text.toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, " ").split(/\s+/).filter(Boolean)) {
+    bag.set(word, (bag.get(word) ?? 0) + 1);
+  }
+  return bag;
+}
+
+export function changedWordCount(draft: string, final: string): number {
+  const before = wordBag(draft);
+  const after = wordBag(final);
+  let added = 0;
+  let removed = 0;
+  for (const [word, count] of after) added += Math.max(0, count - (before.get(word) ?? 0));
+  for (const [word, count] of before) removed += Math.max(0, count - (after.get(word) ?? 0));
+  return Math.max(added, removed);
+}
+
 export function meaningfullyEdited(draft: string | null, final: string): boolean {
   if (!final.trim()) return false;
   if (!draft) return true;
-  return textSimilarity(draft, final) < EDITED_ENOUGH_BELOW_SIMILARITY;
+  const finalWords = final.split(/\s+/).filter(Boolean).length;
+  const needed = Math.max(EDITED_MIN_WORDS, Math.ceil(finalWords * EDITED_MIN_SHARE));
+  return changedWordCount(draft, final) >= needed;
 }
 
 export function cosine(a: number[], b: number[]): number {
@@ -198,7 +224,7 @@ async function embeddingsFor(texts: string[]): Promise<number[][]> {
 }
 
 export async function voiceGuard(draft: string, lang: VoiceLang, config: VoiceConfig): Promise<VoiceVerdict> {
-  const samples = config.samples.filter((s) => s.lang === lang).map((s) => s.text);
+  const samples = applicationStyleSamples(config, lang).map((s) => s.text);
   if (samples.length < MIN_SAMPLES_FOR_GUARD) return { ok: true, similarity: null, threshold: null };
   try {
     const [draftVector, ...sampleVectors] = await embeddingsFor([draft, ...samples]);

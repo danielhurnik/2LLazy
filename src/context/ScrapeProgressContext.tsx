@@ -7,7 +7,6 @@ import {
   useRef,
   useState,
   type Dispatch,
-  type MutableRefObject,
   type ReactNode,
   type SetStateAction,
 } from "react";
@@ -49,7 +48,6 @@ interface ScrapeProgressState {
   setJobs: Dispatch<SetStateAction<JobItem[]>>;
   errors: string[];
   setErrors: Dispatch<SetStateAction<string[]>>;
-  arrivalIndexRef: MutableRefObject<Map<string, number>>;
   startSearch: (params: SearchParams) => Promise<void>;
   stopSearch: () => void;
 }
@@ -67,7 +65,6 @@ const ScrapeProgressContext = createContext<ScrapeProgressState>({
   setJobs: noop,
   errors: [],
   setErrors: noop,
-  arrivalIndexRef: { current: new Map() },
   startSearch: async () => {},
   stopSearch: noop,
 });
@@ -120,7 +117,7 @@ export function ScrapeProgressProvider({ children }: { children: ReactNode }) {
   const [progress, setProgress] = useState<string | null>(null);
   const [jobs, setJobs] = useState<JobItem[]>([]);
   const [errors, setErrors] = useState<string[]>([]);
-  const arrivalIndexRef = useRef<Map<string, number>>(new Map());
+  const arrivedJobIds = useRef<Set<string>>(new Set());
   const abortRef = useRef<AbortController | null>(null);
   const scrapingRef = useRef(false);
 
@@ -130,7 +127,7 @@ export function ScrapeProgressProvider({ children }: { children: ReactNode }) {
 
     setJobs([]);
     setErrors([]);
-    arrivalIndexRef.current = new Map();
+    arrivedJobIds.current = new Set();
     setScraping(true);
     setScrapePercent(0);
     setSourceProgress(null);
@@ -141,8 +138,7 @@ export function ScrapeProgressProvider({ children }: { children: ReactNode }) {
     abortRef.current = controller;
 
     const addJob = (job: JobItem) => {
-      const arrivalIndex = arrivalIndexRef.current;
-      if (!arrivalIndex.has(job.id)) arrivalIndex.set(job.id, arrivalIndex.size);
+      arrivedJobIds.current.add(job.id);
       setJobs((prev) => withArrivedJob(prev, job));
     };
 
@@ -163,7 +159,7 @@ export function ScrapeProgressProvider({ children }: { children: ReactNode }) {
           break;
         case "complete":
           setScrapePercent(COMPLETE_PERCENT);
-          setProgress(arrivalIndexRef.current.size === 0 ? PROGRESS_DONE_EMPTY : null);
+          setProgress(arrivedJobIds.current.size === 0 ? PROGRESS_DONE_EMPTY : null);
           break;
         case "error":
           setErrors((prev) => [...prev, `${event.site}: ${event.message}`]);
@@ -207,7 +203,6 @@ export function ScrapeProgressProvider({ children }: { children: ReactNode }) {
         setJobs,
         errors,
         setErrors,
-        arrivalIndexRef,
         startSearch,
         stopSearch,
       }}

@@ -2,7 +2,7 @@
 
 import { useState, useTransition, useEffect, useCallback, useRef } from "react";
 import { useRouter } from "next/navigation";
-import { Box, Button, Snackbar, Alert } from "@mui/material";
+import { Box, Button, Snackbar, Stack, Alert } from "@mui/material";
 import { PageHeader } from "@/components/ui/PageHeader";
 import dayjs from "dayjs";
 import type { Dayjs } from "dayjs";
@@ -16,6 +16,7 @@ import {
 } from "@/lib/actions/interviewActions";
 import { CalendarMonthNav } from "./CalendarMonthNav";
 import { CalendarGrid } from "./CalendarGrid";
+import { MonthAgenda } from "./MonthAgenda";
 import type { CalendarEntry, CalendarEventForm } from "@/types";
 import { errorMessage } from "@/lib/guards";
 
@@ -85,7 +86,13 @@ const entriesWithinMonth = ({ month, entries }: DisplayedMonth) =>
 
 function describeMonth(entryCount: number, monthName: string) {
   if (entryCount === 0) {
-    return `Nothing scheduled in ${monthName} · double-click a day to add something`;
+    return (
+      <>
+        Nothing scheduled in {monthName}.{" "}
+        <Box component="span" sx={{ display: { xs: "none", md: "inline" } }}>Double-click a day to add an event.</Box>
+        <Box component="span" sx={{ display: { md: "none" } }}>Tap a day to add an event.</Box>
+      </>
+    );
   }
   return `${entryCount} scheduled in ${monthName}`;
 }
@@ -229,17 +236,17 @@ export function InterviewsClient({ initialEntries, month, year, followsLocalToda
         title="Interviews"
         meta={describeMonth(monthEntries.length, displayed.month.format("MMMM"))}
         actions={
-          <>
+          <Stack direction="row" alignItems="center" justifyContent="space-between" flexWrap="wrap" gap={{ xs: 1, md: 2 }}>
             <CalendarMonthNav
               currentMonth={displayed.month}
               isPending={isNavigating}
               onPrev={() => navigateMonth(-1)}
               onNext={() => navigateMonth(1)}
             />
-            <Button variant="contained" onClick={() => openCreateDialog()} sx={{ ml: 1 }}>
+            <Button variant="contained" onClick={() => openCreateDialog()} sx={{ whiteSpace: "nowrap" }}>
               Add event
             </Button>
-          </>
+          </Stack>
         }
       />
 
@@ -247,8 +254,9 @@ export function InterviewsClient({ initialEntries, month, year, followsLocalToda
         currentMonth={displayed.month}
         entries={monthEntries}
         onEntryClick={setSelectedEntry}
-        onDayDoubleClick={openCreateDialog}
+        onDayOpen={openCreateDialog}
       />
+      <MonthAgenda entries={monthEntries} onEntryClick={setSelectedEntry} />
 
       <InterviewDetailDialog
         entry={selectedEntry}

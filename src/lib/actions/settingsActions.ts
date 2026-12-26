@@ -1,11 +1,22 @@
 "use server";
 
 import { revalidatePath, updateTag } from "next/cache";
+import { cookies } from "next/headers";
 import { prisma } from "@/lib/prisma";
 import path from "path";
+import { signIn } from "@/auth";
 import { settingsTag } from "@/lib/data/settings";
+import { interviewTag } from "@/lib/data/interviews";
 import { requireUserId } from "@/lib/auth/sessionManager";
 import { isSupportedCountry, type CountryCode } from "@/lib/jobs/sources/types";
+import {
+  CONNECT_ATTEMPT_TTL_SECONDS,
+  CONNECT_STARTED_COOKIE,
+  GOOGLE_CALENDAR_CONSENT_PARAMS,
+  GOOGLE_PROVIDER,
+  SETTINGS_PATH,
+  forgetGoogleCalendarGrant,
+} from "@/lib/googleCalendarConnection";
 
 const BYTES_PER_MEGABYTE = 1024 * 1024;
 const MAX_FILE_SIZE_MB = 10;
@@ -25,8 +36,6 @@ const TEXT_LAYOUT_CONTROL_CODES = new Set([TAB, LINE_FEED, FORM_FEED, CARRIAGE_R
 
 const UNSAFE_FILENAME_CHARACTERS = /[^\p{L}\p{N}._ -]/gu;
 
-const GOOGLE_PROVIDER = "google";
-const CALENDAR_SCOPE_FRAGMENT = "calendar";
 const REQUIRED_PROFILE_PLACEHOLDERS = { name: "", email: "" };
 const MAX_CITY_LENGTH = 80;
 const MAX_EXPECTED_SALARY_CZK = 10_000_000;
@@ -191,6 +200,11 @@ export async function saveUserProfile(profile: UserProfileInput): Promise<void> 
   revalidateSettings(userId);
 }
 
+function revalidateCalendarSettings(userId: string): void {
+  revalidateSettings(userId);
+  updateTag(interviewTag(userId));
+}
+
 export async function toggleGoogleCalendarSync(enabled: boolean): Promise<void> {
   const userId = await requireUserId();
   await prisma.userProfile.upsert({
@@ -198,14 +212,23 @@ export async function toggleGoogleCalendarSync(enabled: boolean): Promise<void> 
     update: { googleCalendarSync: enabled },
     create: { userId, ...REQUIRED_PROFILE_PLACEHOLDERS, googleCalendarSync: enabled },
   });
-  revalidateSettings(userId);
+  revalidateCalendarSettings(userId);
 }
 
-export async function checkCalendarAccess(): Promise<boolean> {
-  const userId = await requireUserId();
-  const googleAccount = await prisma.account.findFirst({
-    where: { userId, provider: GOOGLE_PROVIDER },
-    select: { scope: true },
+export async function connectGoogleCalendar(): Promise<void> {
+  await requireUserId();
+  const cookieJar = await cookies();
+  cookieJar.set(CONNECT_STARTED_COOKIE, String(Date.now()), {
+    httpOnly: true,
+    sameSite: "lax",
+    path: "/",
+    maxAge: CONNECT_ATTEMPT_TTL_SECONDS,
   });
-  return (googleAccount?.scope ?? "").includes(CALENDAR_SCOPE_FRAGMENT);
+  await signIn(GOOGLE_PROVIDER, { redirectTo: SETTINGS_PATH }, GOOGLE_CALENDAR_CONSENT_PARAMS);
+}
+
+export async function disconnectGoogleCalendar(): Promise<void> {
+  const userId = await requireUserId();
+  await forgetGoogleCalendarGrant(userId);
+  revalidateCalendarSettings(userId);
 }

@@ -6,7 +6,7 @@ import { Box, Button, ButtonBase, Stack, Typography } from "@mui/material";
 import { errorMessage } from "@/lib/guards";
 import { MS_PER_SECOND } from "@/lib/time";
 import { ui } from "@/theme/tokens";
-import { calloutSx, panelLinkSx } from "./panelStyles";
+import { calloutLinkSx, calloutSx } from "./panelStyles";
 import { continueAllWaiting, type ContinueAllResult } from "./useAutoApply";
 
 const RESUME_REFRESH_DELAYS_MS = [3 * MS_PER_SECOND, 6 * MS_PER_SECOND];
@@ -76,17 +76,17 @@ export function NeedsYouBanner({ waitingCount, onShowWaiting }: NeedsYouBannerPr
   };
 
   return (
-    <Box sx={{ ...calloutSx(ui.orange), mt: 0, mb: 2 }} role="status" aria-live="polite">
+    <Box sx={{ ...calloutSx("notice"), mt: 0, mb: 3 }} role="status" aria-live="polite">
       <Stack direction="row" alignItems="center" justifyContent="space-between" gap={1.5} sx={{ flexWrap: "wrap" }}>
-        <Typography variant="body2" sx={{ color: ui.text }}>
+        <Typography variant="body2" sx={{ fontWeight: 700 }}>
           {describeCount(waitingCount)}
-          <Box component="span" sx={{ color: ui.textMuted }}>
+          <Box component="span" sx={{ fontWeight: 400 }}>
             {" "}· waiting for you in the apply window
           </Box>
           {onShowWaiting && (
             <>
               {" "}
-              <ButtonBase onClick={onShowWaiting} sx={{ ...panelLinkSx, verticalAlign: "baseline" }}>
+              <ButtonBase onClick={onShowWaiting} sx={{ ...calloutLinkSx, minHeight: 0 }}>
                 show {waitingCount === 1 ? "it" : "them"}
               </ButtonBase>
             </>
@@ -97,7 +97,7 @@ export function NeedsYouBanner({ waitingCount, onShowWaiting }: NeedsYouBannerPr
         </Button>
       </Stack>
       {note && (
-        <Typography variant="body2" sx={{ mt: 0.5, color: note.isError ? ui.red : ui.textMuted }}>
+        <Typography variant="body2" sx={{ mt: 0.5, color: note.isError ? ui.red : "inherit" }}>
           {note.text}
         </Typography>
       )}

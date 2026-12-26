@@ -1,8 +1,5 @@
 import { revalidatePath } from "next/cache";
 import { readCvText } from "@/lib/cv";
-import { alreadyAppliedMessage, boardLabel } from "@/lib/jobs/crossListing";
-import { sourceLabels } from "@/lib/jobs/registry";
-import { earlierApplicationInGroup } from "@/lib/jobs/repo";
 import { prisma } from "@/lib/prisma";
 import { findAdapter } from "./adapters";
 import { applyMutex, openApplyPage, releasePage, withApplyLock } from "./browser";
@@ -97,10 +94,6 @@ export async function loadApplyInput(applicationId: string, userId: string): Pro
     include: { job: true, user: { include: { userProfile: true } } },
   });
   if (!application) return { code: 404, message: "Application not found" };
-  const earlier = await earlierApplicationInGroup(userId, application.jobId).catch(() => null);
-  if (earlier && earlier.applicationId !== applicationId) {
-    return { code: 409, message: alreadyAppliedMessage(boardLabel(earlier.source, earlier.sourceUrl, sourceLabels())) };
-  }
   const inProgress = (IN_PROGRESS_STATUSES as readonly string[]).includes(application.status);
   if (inProgress && !hasLiveRun(applicationId)) {
     await prisma.application
@@ -203,7 +196,7 @@ async function executeInBrowser(
   if (result.submitted) await evidence.savePayload(result.submitted).catch(() => undefined);
   for (const opened of ctx.pages) {
     releasePage(opened);
-    const keepOpenForTheUser = result.status === "NEEDS_MANUAL" && opened === ctx.page;
+    const keepOpenForTheUser = (result.status === "NEEDS_MANUAL" || result.keepWindowOpen === true) && opened === ctx.page;
     if (!keepOpenForTheUser) await opened.close().catch(() => undefined);
   }
   return { result, via };

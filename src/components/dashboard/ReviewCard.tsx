@@ -1,7 +1,7 @@
 "use client";
 
 import { Box, Button, Stack, Typography } from "@mui/material";
-import { ui, fonts } from "@/theme/tokens";
+import { ui } from "@/theme/tokens";
 import { calloutSx } from "./panelStyles";
 import type { ReviewActionsState, ReviewDetails } from "./useReview";
 
@@ -21,7 +21,6 @@ export function ScreenshotThumbnail({ url }: { url: string }) {
           maxWidth: "100%",
           maxHeight: SCREENSHOT_MAX_HEIGHT,
           border: `1px solid ${ui.line}`,
-          borderRadius: 1,
         }}
       />
     </Box>
@@ -31,17 +30,19 @@ export function ScreenshotThumbnail({ url }: { url: string }) {
 function YourMessage({ text }: { text: string }) {
   return (
     <Box sx={{ mt: 1.25 }}>
-      <Typography sx={{ fontFamily: fonts.mono, fontSize: "0.72rem", color: ui.textFaint }}>your message</Typography>
+      <Typography variant="body2" sx={{ fontWeight: 700 }}>Your message</Typography>
       <Box
+        tabIndex={0}
+        role="region"
+        aria-label="Your message"
         sx={{
           mt: 0.5,
-          p: 1.25,
-          border: `1px solid ${ui.line}`,
-          borderRadius: 1,
+          p: 1.5,
+          border: `1px solid ${ui.lineStrong}`,
           backgroundColor: ui.surface,
           color: ui.text,
-          fontSize: "0.8125rem",
-          lineHeight: 1.55,
+          fontSize: "0.875rem",
+          lineHeight: "22px",
           whiteSpace: "pre-wrap",
           maxHeight: MESSAGE_MAX_HEIGHT,
           overflowY: "auto",
@@ -49,7 +50,7 @@ function YourMessage({ text }: { text: string }) {
       >
         {text}
       </Box>
-      <Typography variant="body2" sx={{ mt: 0.5, color: ui.textMuted }}>
+      <Typography variant="body2" sx={{ mt: 0.5 }}>
         Change it in the apply window if you want to, then send it there.
       </Typography>
     </Box>
@@ -70,10 +71,10 @@ export function ReviewCard({ detail, review, reviewState, onOpenWindow, onMarkSe
   const isBusy = pending !== null;
 
   return (
-    <Box sx={calloutSx(ui.orange)} role="status" aria-live="polite">
-      <Typography variant="body2" sx={{ color: ui.text }}>
-        {READY_TITLE}
-        {detail && <Box component="span" sx={{ color: ui.textMuted }}> · {detail}</Box>}
+    <Box sx={calloutSx("notice")} role="status" aria-live="polite">
+      <Typography variant="body2">
+        <Box component="span" sx={{ fontWeight: 700 }}>{READY_TITLE}</Box>
+        {detail && ` · ${detail}`}
       </Typography>
 
       {review.screenshotUrl && <ScreenshotThumbnail url={review.screenshotUrl} />}
@@ -86,7 +87,7 @@ export function ReviewCard({ detail, review, reviewState, onOpenWindow, onMarkSe
         <Button size="small" variant="outlined" onClick={onMarkSent} disabled={isBusy}>
           {pending === "SENT" ? "Marking…" : "Mark as sent"}
         </Button>
-        <Button size="small" variant="text" onClick={onDiscard} disabled={isBusy} sx={{ color: ui.textFaint }}>
+        <Button size="small" variant="text" color="error" onClick={onDiscard} disabled={isBusy}>
           {pending === "DISCARDED" ? "Discarding…" : "Discard"}
         </Button>
       </Stack>

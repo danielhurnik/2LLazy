@@ -124,7 +124,6 @@ export function FavouritesClient({ jobs, filters, sources }: Props) {
       />
 
       <JobFilterBar
-        variant="basic"
         sources={sources}
         filters={filters}
         onChange={(nextFilters) => router.replace(favouritesHref(nextFilters))}

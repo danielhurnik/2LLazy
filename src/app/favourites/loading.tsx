@@ -1,19 +1,22 @@
-import { Box, Stack, Skeleton } from "@mui/material";
+import { Box, Skeleton } from "@mui/material";
+import { PageHeader } from "@/components/ui/PageHeader";
+import { listRowSx } from "@/theme/tokens";
 
-const SKELETON_CARD_COUNT = 4;
-const SKELETON_CARD_HEIGHT = 160;
+const SKELETON_ROW_COUNT = 4;
 
 export default function FavouritesLoading() {
   return (
-    <Box>
-      <Skeleton variant="text" width={180} height={42} sx={{ mb: 0.5 }} />
-      <Skeleton variant="text" width={280} height={20} sx={{ mb: 3 }} />
-      <Skeleton variant="rectangular" height={52} sx={{ borderRadius: 2, mb: 2 }} />
-      <Stack spacing={2}>
-        {Array.from({ length: SKELETON_CARD_COUNT }, (_, index) => (
-          <Skeleton key={index} variant="rectangular" height={SKELETON_CARD_HEIGHT} sx={{ borderRadius: 2 }} />
-        ))}
-      </Stack>
+    <Box aria-busy>
+      <PageHeader title="Saved jobs" meta={<Skeleton variant="text" width={240} />} />
+      <Skeleton variant="rounded" height={40} sx={{ mb: 2.5 }} />
+      {Array.from({ length: SKELETON_ROW_COUNT }, (_, index) => (
+        <Box key={index} sx={listRowSx}>
+          <Skeleton variant="text" width="38%" height={26} />
+          <Skeleton variant="text" width="28%" height={22} />
+          <Skeleton variant="text" width="56%" height={22} sx={{ mt: 1 }} />
+          <Skeleton variant="text" width="50%" height={22} />
+        </Box>
+      ))}
     </Box>
   );
 }

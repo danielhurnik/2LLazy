@@ -1,19 +1,23 @@
-import { Box, Skeleton, Stack } from "@mui/material";
+import { Box, Skeleton } from "@mui/material";
+import { PageHeader } from "@/components/ui/PageHeader";
 
 const FIGURE_PLACEHOLDERS = 3;
-const CHART_PLACEHOLDER_HEIGHT = 300;
+const CHART_PLACEHOLDERS = 2;
 
 export default function StatsLoading() {
   return (
-    <Box>
-      <Skeleton variant="text" width={200} height={40} sx={{ mb: 1 }} />
-      <Stack direction="row" spacing={2} sx={{ mb: 3 }}>
-        {Array.from({ length: FIGURE_PLACEHOLDERS }).map((_, i) => (
-          <Skeleton key={i} variant="rectangular" height={100} sx={{ flex: 1, borderRadius: 2 }} />
+    <Box aria-busy>
+      <PageHeader title="Stats" meta={<Skeleton variant="text" width={240} />} />
+      <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", md: "repeat(3, 1fr)" }, columnGap: 10, rowGap: 2, py: 1 }}>
+        {Array.from({ length: FIGURE_PLACEHOLDERS }, (_, index) => (
+          <Skeleton key={index} variant="rounded" sx={{ height: { xs: 44, md: 112 } }} />
         ))}
-      </Stack>
-      <Skeleton variant="rectangular" height={CHART_PLACEHOLDER_HEIGHT} sx={{ borderRadius: 2, mb: 2 }} />
-      <Skeleton variant="rectangular" height={CHART_PLACEHOLDER_HEIGHT} sx={{ borderRadius: 2 }} />
+      </Box>
+      <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", md: "1fr 1fr" }, columnGap: 10, rowGap: 3, mt: 6 }}>
+        {Array.from({ length: CHART_PLACEHOLDERS }, (_, index) => (
+          <Skeleton key={index} variant="rounded" height={220} />
+        ))}
+      </Box>
     </Box>
   );
 }

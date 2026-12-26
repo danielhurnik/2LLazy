@@ -16,8 +16,8 @@ import type { Application } from "@/types";
 import type { ObstacleSummary } from "@/lib/apply/obstacles";
 import { loadObstacleSummary } from "@/lib/actions/applicationActions";
 import type { AutoApplyRun, ResumeState } from "./useAutoApply";
-import { ui, fonts } from "@/theme/tokens";
-import { calloutSx, panelLinkSx } from "./panelStyles";
+import { ui } from "@/theme/tokens";
+import { calloutLinkSx, calloutSx, type CalloutTone } from "./panelStyles";
 import { PostingSignInHint } from "./BoardSignIn";
 import { ReviewCard, ScreenshotThumbnail } from "./ReviewCard";
 import { useReviewActions, useSavedReview, type ReviewDetails } from "./useReview";
@@ -27,10 +27,15 @@ const WAITING_PREFIX = "Waiting for you:";
 const NEEDS_YOU_TITLE = "Needs you";
 const FILLING_TITLE = "Filling in";
 const FILL_FAILED_TITLE = "Could not fill it in";
+const FINISH_BY_HAND_TITLE = "Needs finishing by hand";
+const REWORDED_DETAIL: Record<string, string> = {
+  "Form filled; automatic submission is disabled": "Form filled. Check the form and send it yourself.",
+};
 
 interface CalloutView {
-  tone: string;
+  tone: CalloutTone;
   title: string;
+  isTitleOnChip?: boolean;
   detail: string | null;
   screenshotUrl: string | null;
   evidenceUrl: string | null;
@@ -54,27 +59,30 @@ function describeLiveRun(run: AutoApplyRun, application: Application): CalloutVi
   if (run.isRunning && run.waiting) {
     return {
       ...shared,
-      tone: ui.orange,
+      tone: "notice",
       title: NEEDS_YOU_TITLE,
+      isTitleOnChip: true,
       detail: run.waiting.message,
       evidenceUrl: null,
       canContinue: true,
     };
   }
   if (run.isRunning) {
-    return { ...shared, tone: ui.blue, title: FILLING_TITLE, detail: run.message, evidenceUrl: null };
+    return { ...shared, tone: "info", title: FILLING_TITLE, detail: run.message, evidenceUrl: null };
   }
-  if (run.error) return { ...shared, tone: ui.red, title: FILL_FAILED_TITLE, detail: run.error };
+  if (run.error) return { ...shared, tone: "error", title: FILL_FAILED_TITLE, detail: run.error };
   if (!run.outcome) return null;
 
   const detail = run.outcome.message ?? application.errorMessage;
   switch (run.outcome.status) {
     case "APPLIED":
-      return { ...shared, tone: ui.green, title: "Application sent", detail: run.outcome.message ?? null };
+      return { ...shared, tone: "success", title: "Application sent", detail: run.outcome.message ?? null };
     case "NEEDS_MANUAL":
-      return { ...shared, tone: ui.orange, title: "Needs finishing by hand", detail, canFinishManually: true };
+      return { ...shared, tone: "notice", title: FINISH_BY_HAND_TITLE, detail, canFinishManually: true };
     case "FAILED":
-      return { ...shared, tone: ui.red, title: FILL_FAILED_TITLE, detail };
+      return { ...shared, tone: "error", title: FILL_FAILED_TITLE, detail };
+    case "PENDING":
+      return { ...shared, tone: "info", title: "Not sent", detail };
   }
 }
 
@@ -89,25 +97,27 @@ function describeSavedState(application: Application): CalloutView | null {
     case "WAITING_FOR_USER":
       return {
         ...shared,
-        tone: ui.orange,
+        tone: "notice",
         title: NEEDS_YOU_TITLE,
+        isTitleOnChip: true,
         detail: withoutWaitingPrefix(application.errorMessage),
         evidenceUrl: null,
         canContinue: true,
       };
     case "APPLYING":
-      return { ...shared, tone: ui.blue, title: FILLING_TITLE, detail: RUN_IN_PROGRESS_NOTE, evidenceUrl: null };
+      return { ...shared, tone: "info", title: FILLING_TITLE, detail: RUN_IN_PROGRESS_NOTE, evidenceUrl: null };
     case "NEEDS_MANUAL":
       return {
         ...shared,
-        tone: ui.orange,
-        title: "Needs finishing by hand",
+        tone: "notice",
+        title: FINISH_BY_HAND_TITLE,
+        isTitleOnChip: true,
         detail: application.errorMessage,
         canFinishManually: true,
       };
     case "FAILED":
       return application.errorMessage || shared.evidenceUrl
-        ? { ...shared, tone: ui.red, title: FILL_FAILED_TITLE, detail: application.errorMessage }
+        ? { ...shared, tone: "error", title: FILL_FAILED_TITLE, detail: application.errorMessage }
         : null;
     default:
       return null;
@@ -166,42 +176,32 @@ export function AutoApplyPanel({ application, run, resumeState, onContinue, onSh
   const view = describeLiveRun(run, application) ?? describeSavedState(application);
   if (!view) return null;
   const { evidenceUrl } = view;
-  const isProgressLine = run.isRunning && !run.waiting;
+  const detail = view.detail && (REWORDED_DETAIL[view.detail] ?? view.detail);
+  const showTitle = !view.isTitleOnChip || !detail;
 
   return (
     <Box sx={calloutSx(view.tone)} role="status" aria-live="polite">
-      <Typography variant="body2" sx={{ color: ui.text }}>
-        {view.title}
-        {view.detail && (
-          <Box
-            component="span"
-            sx={isProgressLine
-              ? { ml: 1, fontFamily: fonts.mono, fontSize: "0.78rem", color: ui.textMuted }
-              : { color: ui.textMuted }}
-          >
-            {isProgressLine ? view.detail : ` · ${view.detail}`}
+      <Stack direction="row" alignItems="center" sx={{ flexWrap: "wrap", columnGap: 2 }}>
+        <Typography variant="body2" sx={{ flex: { xs: "1 1 100%", md: "1 1 0" }, minWidth: 0, py: 0.5 }}>
+          {showTitle && <Box component="span" sx={{ fontWeight: 700 }}>{view.title}</Box>}
+          {showTitle && detail && " · "}
+          {detail}
+        </Typography>
+        {view.canFinishManually && (
+          <Box component="a" href={application.job.sourceUrl} target="_blank" rel="noreferrer" sx={calloutLinkSx}>
+            Finish manually ↗
           </Box>
         )}
-      </Typography>
+        {evidenceUrl && (
+          <ButtonBase onClick={() => onShowEvidence(evidenceUrl)} sx={calloutLinkSx}>
+            Evidence
+          </ButtonBase>
+        )}
+      </Stack>
 
       {view.screenshotUrl && <ScreenshotThumbnail url={view.screenshotUrl} />}
 
       {view.canContinue && <ContinueControl resumeState={resumeState} onContinue={onContinue} />}
-
-      {(view.canFinishManually || evidenceUrl) && (
-        <Stack direction="row" spacing={2} sx={{ mt: 0.75 }}>
-          {view.canFinishManually && (
-            <Box component="a" href={application.job.sourceUrl} target="_blank" rel="noreferrer" sx={panelLinkSx}>
-              Finish manually ↗
-            </Box>
-          )}
-          {evidenceUrl && (
-            <ButtonBase onClick={() => onShowEvidence(evidenceUrl)} sx={panelLinkSx}>
-              Evidence
-            </ButtonBase>
-          )}
-        </Stack>
-      )}
     </Box>
   );
 }
@@ -237,8 +237,8 @@ function useObstacleSummary(jobId: string): ObstacleSummary | null {
 function ObstacleNote({ summary }: { summary: ObstacleSummary }) {
   const hasBlockers = summary.captchas > 0 || summary.logins > 0;
   return (
-    <Box sx={hasBlockers ? calloutSx(ui.orange) : { mt: 1.5 }}>
-      <Typography variant="body2" sx={{ color: hasBlockers ? ui.text : ui.textMuted }}>
+    <Box sx={hasBlockers ? calloutSx("notice") : { mt: 1.5 }}>
+      <Typography variant="body2" sx={{ color: hasBlockers ? "inherit" : ui.textMuted }}>
         {describeObstacles(summary)}
       </Typography>
     </Box>

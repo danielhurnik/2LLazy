@@ -4,9 +4,6 @@ import { useState, useTransition } from "react";
 import type { ChangeEvent, ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import {
-  Typography,
-  Card,
-  CardContent,
   TextField,
   Button,
   Stack,
@@ -15,6 +12,7 @@ import {
   MenuItem,
   InputAdornment,
 } from "@mui/material";
+import { SettingsSection } from "@/components/ui/SettingsSection";
 import { saveUserProfile } from "@/lib/actions/settingsActions";
 import { COUNTRY_NAMES, isSupportedCountry } from "@/lib/jobs/sources/types";
 import type { UserProfile } from "@/types";
@@ -55,6 +53,7 @@ export function UserProfileCard({ profile: initialProfile }: Props) {
   const { message, showMessage, clearMessage } = useTimedMessage(MESSAGE_VISIBLE_MS);
 
   const fieldProps = (field: EditableProfileField) => ({
+    id: `profile-${field}`,
     size: "small" as const,
     value: profile[field],
     onChange: (e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
@@ -77,13 +76,7 @@ export function UserProfileCard({ profile: initialProfile }: Props) {
   };
 
   return (
-    <Card sx={{ mb: 2 }}>
-      <CardContent>
-        <Typography variant="h6">Profile</Typography>
-        <Typography variant="body2" color="text.secondary" sx={{ mt: 0.25, mb: 2.5 }}>
-          Your contact details, kept in one place for applications.
-        </Typography>
-
+    <SettingsSection title="Profile" description="Your contact details, kept in one place for applications.">
         {message && (
           <Alert severity={message.type} onClose={clearMessage} sx={{ mb: 2 }}>
             {message.text}
@@ -102,6 +95,7 @@ export function UserProfileCard({ profile: initialProfile }: Props) {
           <FieldRow>
             <TextField
               select
+              fullWidth
               label="Country"
               size="small"
               value={profile.country}
@@ -109,7 +103,6 @@ export function UserProfileCard({ profile: initialProfile }: Props) {
                 const country = e.target.value;
                 if (isSupportedCountry(country)) setProfile({ ...profile, country });
               }}
-              sx={{ minWidth: { sm: 200 } }}
             >
               {SUPPORTED_COUNTRIES.map((code) => (
                 <MenuItem key={code} value={code}>{COUNTRY_NAMES[code]}</MenuItem>
@@ -122,7 +115,7 @@ export function UserProfileCard({ profile: initialProfile }: Props) {
               fullWidth
             />
           </FieldRow>
-          <TextField label="GitHub URL" {...fieldProps("githubUrl")} sx={{ maxWidth: 400 }} />
+          <TextField label="GitHub URL" {...fieldProps("githubUrl")} fullWidth />
           <FieldRow>
             <TextField
               label="Available from"
@@ -130,8 +123,7 @@ export function UserProfileCard({ profile: initialProfile }: Props) {
               size="small"
               value={profile.availableFrom}
               onChange={(e) => setProfile({ ...profile, availableFrom: e.target.value })}
-              InputLabelProps={{ shrink: true }}
-              sx={{ minWidth: { sm: 200 } }}
+              fullWidth
             />
             <TextField
               label="Expected salary"
@@ -148,12 +140,12 @@ export function UserProfileCard({ profile: initialProfile }: Props) {
             variant="contained"
             onClick={handleSave}
             disabled={saving}
-            sx={{ alignSelf: "flex-start" }}
+            aria-busy={saving}
+            sx={{ alignSelf: "flex-start", minWidth: 108 }}
           >
             {saving ? <CircularProgress size={18} color="inherit" /> : "Save profile"}
           </Button>
         </Stack>
-      </CardContent>
-    </Card>
+    </SettingsSection>
   );
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bannedPhrases, enforceShape, styleProblems } from "@/lib/apply/ollamaMapper";
+import { bannedPhrases, enforceShape, styleProblems, unknownProperNouns } from "@/lib/apply/ollamaMapper";
 import { calibrationActive, centroid, cosine, meaningfullyEdited, samplesForPrompt, textSimilarity, thresholdFromSamples, type VoiceConfig } from "@/lib/apply/voice";
 
 const VOICE: VoiceConfig = {
@@ -8,9 +8,11 @@ const VOICE: VoiceConfig = {
   neverSay: ["rád bych se ucházel", "I would like to apply"],
   neverDo: [],
   samples: [
-    { lang: "cs", text: "Dobrý den,\n\nhlásím se na pozici frontend vývojáře.\n\nDaniel" },
-    { lang: "cs", text: "Dobrý den,\n\nmám zájem o React pozici u vás.\n\nDaniel" },
-    { lang: "en", text: "Hi,\n\nI'm applying for the frontend role.\n\nDaniel" },
+    { lang: "cs", text: "Dobrý den,\n\nhlásím se na pozici frontend vývojáře.\n\nDaniel", source: "user" },
+    { lang: "cs", text: "Dobrý den,\n\nmám zájem o React pozici u vás.\n\nDaniel", source: "edited" },
+    { lang: "cs", text: "jo udělej to prosím", source: "chat" },
+    { lang: "en", text: "Hi,\n\nI'm applying for the frontend role.\n\nDaniel", source: "user" },
+    { lang: "en", text: "can you fix the build", source: "chat" },
   ],
   calibration: { approvedSamplesNeeded: 10 },
 };
@@ -38,16 +40,18 @@ describe("voice rules", () => {
 });
 
 describe("voice samples and guard maths", () => {
-  it("rotates up to three samples of the right language", () => {
+  it("rotates application-style samples only, hand-written first, never chat lines", () => {
     const picked = samplesForPrompt(VOICE, "cs");
     expect(picked.length).toBe(2);
-    expect(picked.every((s) => s.lang === "cs")).toBe(true);
-    expect(samplesForPrompt(VOICE, "en").length).toBe(1);
+    expect(picked[0].source).toBe("user");
+    expect(picked.every((s) => s.lang === "cs" && s.source !== "chat")).toBe(true);
+    expect(samplesForPrompt(VOICE, "en").map((s) => s.source)).toEqual(["user"]);
   });
 
-  it("stays in calibration until enough samples are approved", () => {
+  it("stays in calibration until enough application-style samples exist", () => {
     expect(calibrationActive(VOICE)).toBe(true);
     expect(calibrationActive({ ...VOICE, samples: new Array(10).fill(VOICE.samples[0]) })).toBe(false);
+    expect(calibrationActive({ ...VOICE, samples: new Array(10).fill(VOICE.samples[2]) })).toBe(true);
   });
 
   it("derives a capped leave-one-out threshold with a wider margin for small pools", () => {
@@ -61,12 +65,20 @@ describe("voice samples and guard maths", () => {
     expect(thresholdFromSamples([a])).toBe(0.5);
   });
 
-  it("treats a lightly touched draft as not edited and a rewritten one as edited", () => {
-    const draft = "Dobrý den,\n\nhlásím se na pozici frontend vývojáře, poslední roky dělám React.\n\nDaniel";
+  it("needs at least 15 changed words or a fifth of the text before a sent message counts as the user's own", () => {
+    const draft = "Dobrý den,\n\nhlásím se na pozici frontend vývojáře, poslední roky dělám React a TypeScript, naposledy interní aplikaci pro správu objednávek.\n\nDaniel";
     expect(textSimilarity(draft, draft)).toBe(1);
-    expect(meaningfullyEdited(draft, draft.replace("poslední roky", "poslední tři roky"))).toBe(false);
-    expect(meaningfullyEdited(draft, "Dobrý den,\n\nmám zájem o tu React pozici, teď dělám hlavně interní nástroje pro logistiku.\n\nDaniel")).toBe(true);
+    expect(meaningfullyEdited(draft, draft.replace("poslední roky", "poslední tři roky").replace("objednávek", "zakázek"))).toBe(false);
+    const rewritten =
+      "Dobrý den,\n\nmám zájem o tu React pozici. Teď dělám hlavně interní nástroje pro logistiku, od návrhu po nasazení, a docela mě baví, když má produkt reálné uživatele. Rád se ozvu.\n\nDaniel";
+    expect(meaningfullyEdited(draft, rewritten)).toBe(true);
     expect(meaningfullyEdited(null, "napsal jsem si to sám")).toBe(true);
     expect(meaningfullyEdited(draft, "   ")).toBe(false);
+  });
+
+  it("flags company or project names that are not in the CV", () => {
+    const cv = "Daniel Hurník. Acme, Globex. React, TypeScript.";
+    expect(unknownProperNouns("Dobrý den,\n\nu Acme stavím Globex a zaujalo mě Integra Czech Republic.", cv, ["Integra Czech Republic"])).toEqual([]);
+    expect(unknownProperNouns("Dobrý den,\n\nv Seznamu jsem dělal Mapy.cz a u Acme Globex.", cv, [])).toEqual(["Seznamu", "Mapy.cz"]);
   });
 });

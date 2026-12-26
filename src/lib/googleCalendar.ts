@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/prisma";
-import { isRecord } from "@/lib/guards";
+import { errorMessage, isRecord } from "@/lib/guards";
 import { MS_PER_MINUTE, MS_PER_SECOND } from "@/lib/time";
+import { parseGoogleEvents, type GoogleCalendarEvent, type TimeWindow } from "@/lib/googleCalendarData";
 
 const GOOGLE_PROVIDER = "google";
 const TOKEN_ENDPOINT = "https://oauth2.googleapis.com/token";
@@ -8,6 +9,22 @@ const PRIMARY_CALENDAR_EVENTS_URL = "https://www.googleapis.com/calendar/v3/cale
 const TOKEN_REFRESH_LEEWAY_SECONDS = 60;
 const ALREADY_DELETED_STATUSES = new Set([404, 410]);
 const DEFAULT_TIMEZONE = "UTC";
+const GOOGLE_REQUEST_TIMEOUT_MS = 10 * MS_PER_SECOND;
+const MAX_LISTED_EVENTS = 250;
+const PROBE_RESULTS = 1;
+const PROBE_WINDOW_MS = MS_PER_MINUTE;
+const MAX_FAILURE_DETAIL_LENGTH = 240;
+const HTTP_UNAUTHORIZED = 401;
+const HTTP_FORBIDDEN = 403;
+const API_DISABLED_MARKERS = ["accessNotConfigured", "SERVICE_DISABLED", "has not been used in project"];
+const INSUFFICIENT_SCOPE_MARKERS = ["insufficientPermissions", "ACCESS_TOKEN_SCOPE_INSUFFICIENT", "insufficient authentication scopes"];
+const CONSOLE_URL = /https:\/\/console\.(?:developers|cloud)\.google\.com\/\S+/;
+
+export type CalendarProbeFailure = "no-token" | "api-disabled" | "insufficient-scope" | "unauthorized" | "unreachable" | "unknown";
+
+export type CalendarProbe =
+  | { ok: true }
+  | { ok: false; reason: CalendarProbeFailure; detail: string; activationUrl: string | null };
 
 interface CalendarDateTime {
   dateTime: string;
@@ -168,6 +185,70 @@ export async function deleteGCalEvent(userId: string, gcalEventId: string): Prom
     }
   } catch (err) {
     logCalendarFailure("delete", err);
+  }
+}
+
+function listUrl(window: TimeWindow, maxResults: number): string {
+  const params = new URLSearchParams({
+    timeMin: window.from.toISOString(),
+    timeMax: window.to.toISOString(),
+    singleEvents: "true",
+    orderBy: "startTime",
+    maxResults: String(maxResults),
+  });
+  return `${PRIMARY_CALENDAR_EVENTS_URL}?${params}`;
+}
+
+function listRequestInit(accessToken: string): RequestInit {
+  return { headers: bearerHeader(accessToken), signal: AbortSignal.timeout(GOOGLE_REQUEST_TIMEOUT_MS) };
+}
+
+export async function listGCalEvents(userId: string, window: TimeWindow): Promise<GoogleCalendarEvent[]> {
+  const accessToken = await getValidAccessToken(userId);
+  if (!accessToken) return [];
+  try {
+    const res = await fetch(listUrl(window, MAX_LISTED_EVENTS), listRequestInit(accessToken));
+    if (!res.ok) {
+      logCalendarFailure("list", await failedResponseDetail(res));
+      return [];
+    }
+    return parseGoogleEvents(await res.json());
+  } catch (err) {
+    logCalendarFailure("list", err);
+    return [];
+  }
+}
+
+const includesAny = (text: string, markers: readonly string[]) => markers.some((marker) => text.includes(marker));
+
+function probeFailureReason(status: number, detail: string): CalendarProbeFailure {
+  if (status === HTTP_UNAUTHORIZED) return "unauthorized";
+  if (status === HTTP_FORBIDDEN && includesAny(detail, API_DISABLED_MARKERS)) return "api-disabled";
+  if (status === HTTP_FORBIDDEN && includesAny(detail, INSUFFICIENT_SCOPE_MARKERS)) return "insufficient-scope";
+  return "unknown";
+}
+
+function probeFailure(reason: CalendarProbeFailure, detail: string): CalendarProbe {
+  return {
+    ok: false,
+    reason,
+    detail: detail.slice(0, MAX_FAILURE_DETAIL_LENGTH),
+    activationUrl: CONSOLE_URL.exec(detail)?.[0] ?? null,
+  };
+}
+
+export async function probeCalendarAccess(userId: string): Promise<CalendarProbe> {
+  const accessToken = await getValidAccessToken(userId);
+  if (!accessToken) return probeFailure("no-token", "No usable Google token: the refresh failed or the grant was revoked.");
+  const now = new Date();
+  const probeWindow = { from: now, to: new Date(now.getTime() + PROBE_WINDOW_MS) };
+  try {
+    const res = await fetch(listUrl(probeWindow, PROBE_RESULTS), listRequestInit(accessToken));
+    if (res.ok) return { ok: true };
+    const detail = await failedResponseDetail(res);
+    return probeFailure(probeFailureReason(res.status, detail), detail);
+  } catch (err) {
+    return probeFailure("unreachable", errorMessage(err));
   }
 }
 

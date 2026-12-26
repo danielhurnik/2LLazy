@@ -6,8 +6,6 @@ import {
   Box,
   Button,
   ButtonBase,
-  Card,
-  CardContent,
   CircularProgress,
   Skeleton,
   Stack,
@@ -16,7 +14,8 @@ import {
 import { loadSearchProfile, rebuildSearchProfile } from "@/lib/actions/searchProfileActions";
 import { loadRankerStatus, retrainRankerAction } from "@/lib/actions/jobFeedbackActions";
 import type { SearchProfile } from "@/lib/jobs/profile";
-import { ui, fonts } from "@/theme/tokens";
+import { SettingsSection } from "@/components/ui/SettingsSection";
+import { linkSx, ui } from "@/theme/tokens";
 
 const SENIORITY_LABEL: Record<NonNullable<SearchProfile["seniority"]>, string> = {
   junior: "Junior",
@@ -64,20 +63,9 @@ const notEnoughFeedback = (samples: number) =>
 const labelSx = {
   width: { sm: LABEL_WIDTH },
   flexShrink: 0,
-  pt: "2px",
-  fontFamily: fonts.mono,
-  fontSize: "0.72rem",
-  color: ui.textFaint,
-} as const;
-
-const moreLinkSx = {
-  font: "inherit",
-  color: ui.textMuted,
-  textDecoration: "underline",
-  textDecorationColor: ui.lineStrong,
-  textUnderlineOffset: 3,
-  verticalAlign: "baseline",
-  "&:hover": { color: ui.text, textDecorationColor: ui.accent },
+  fontSize: "0.875rem",
+  fontWeight: 700,
+  "&::first-letter": { textTransform: "uppercase" },
 } as const;
 
 function levelFacts(profile: SearchProfile): string[] {
@@ -97,12 +85,12 @@ function ProfileRow({ label, values }: { label: string; values: string[] }) {
   return (
     <Stack direction={{ xs: "column", sm: "row" }} gap={{ xs: 0.25, sm: 2 }}>
       <Typography sx={labelSx}>{label}</Typography>
-      <Typography variant="body2" sx={{ color: ui.text, minWidth: 0 }}>
+      <Typography sx={{ minWidth: 0 }}>
         {shownValues.join(" · ")}
         {hiddenCount > 0 && (
           <>
             {" "}
-            <ButtonBase onClick={() => setIsExpanded((expanded) => !expanded)} sx={moreLinkSx}>
+            <ButtonBase onClick={() => setIsExpanded((expanded) => !expanded)} sx={linkSx}>
               {isExpanded ? "show less" : `+${hiddenCount} more`}
             </ButtonBase>
           </>
@@ -121,11 +109,11 @@ function ProfileDetails({ profile }: { profile: SearchProfile }) {
       <ProfileRow label="cities" values={profile.cities} />
       <ProfileRow label="languages" values={profile.languages} />
       {profile.summary && (
-        <Typography variant="body2" sx={{ pt: 0.5, color: ui.textMuted }}>
+        <Typography sx={{ pt: 0.5, maxWidth: "74ch", color: ui.textMuted }}>
           {profile.summary}
         </Typography>
       )}
-      <Typography sx={{ fontFamily: fonts.mono, fontSize: "0.72rem", color: ui.textFaint }}>
+      <Typography variant="body2" sx={{ color: ui.textMuted }}>
         built {formatBuiltAt(profile.builtAt)} {SOURCE_LABEL[profile.source]}
       </Typography>
     </Stack>
@@ -165,9 +153,9 @@ function RankerRow() {
     <Stack direction={{ xs: "column", sm: "row" }} gap={{ xs: 0.25, sm: 2 }} sx={{ mb: 2.5 }}>
       <Typography sx={labelSx}>ranking</Typography>
       <Box sx={{ minWidth: 0 }}>
-        <Typography variant="body2" sx={{ color: ui.text }}>
+        <Typography>
           {isLoaded ? describeRanker(status) : "Loading…"}{" "}
-          <ButtonBase onClick={retrain} disabled={isRetraining || !isLoaded} sx={moreLinkSx}>
+          <ButtonBase onClick={retrain} disabled={isRetraining || !isLoaded} sx={linkSx}>
             {isRetraining ? "retraining…" : "retrain now"}
           </ButtonBase>
         </Typography>
@@ -214,13 +202,10 @@ export function SearchProfileCard() {
   };
 
   return (
-    <Card sx={{ mb: 2 }}>
-      <CardContent>
-        <Typography variant="h6">Search profile</Typography>
-        <Typography variant="body2" color="text.secondary" sx={{ mt: 0.25, mb: 2.5 }}>
-          Read from your CV. Jobs that match these titles and skills rank higher in search.
-        </Typography>
-
+    <SettingsSection
+      title="Search profile"
+      description="Read from your CV. Jobs that match these titles and skills rank higher in search."
+    >
         {error && (
           <Alert severity="error" onClose={() => setError(null)} sx={{ mb: 2 }}>
             {error}
@@ -247,7 +232,6 @@ export function SearchProfileCard() {
         >
           {isRebuilding ? "Building…" : profile ? "Rebuild from CV" : "Build from CV"}
         </Button>
-      </CardContent>
-    </Card>
+    </SettingsSection>
   );
 }

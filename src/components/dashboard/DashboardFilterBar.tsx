@@ -1,15 +1,10 @@
 "use client";
 
-import { Box, ButtonBase, Stack } from "@mui/material";
+import { Box, ButtonBase, MenuItem, Select, Typography } from "@mui/material";
 import { ALL_STATUSES, STATUS_LABEL, type AppStatus } from "@/types";
-import { statusTone } from "@/components/ui/StatusChip";
-import {
-  ALL_OPTION,
-  HasSalarySwitch,
-  PositionFilterField,
-  SourceFilterSelect,
-} from "@/components/jobs/JobFilterBar";
-import { ui, fonts } from "@/theme/tokens";
+import { StatusDot, statusTone } from "@/components/ui/StatusChip";
+import { ALL_OPTION, FilterRow } from "@/components/jobs/JobFilterBar";
+import { capsLabelSx, ui } from "@/theme/tokens";
 
 export interface DashboardFilters {
   status: string;
@@ -25,125 +20,124 @@ interface DashboardFilterBarProps {
   onChange: (filters: DashboardFilters) => void;
 }
 
-interface StatusTab {
+interface StatusOption {
   key: string;
   label: string;
   count: number;
-  tone: string | null;
+  tone: string;
 }
 
 export const sumStatusCounts = (statusCounts: Record<string, number>) =>
   Object.values(statusCounts).reduce((total, count) => total + count, 0);
 
 const HIDDEN_WHEN_EMPTY: AppStatus[] = ["APPLYING", "WAITING_FOR_USER", "NEEDS_MANUAL"];
+const STICKY_ONLY_IF_IT_FITS = "@media (min-height: 520px)";
 
-const isTabShown = (status: AppStatus, count: number, activeStatus: string) =>
+const isStatusShown = (status: AppStatus, count: number, activeStatus: string) =>
   count > 0 || status === activeStatus || !HIDDEN_WHEN_EMPTY.includes(status);
 
-function buildStatusTabs(statusCounts: Record<string, number>, activeStatus: string): StatusTab[] {
-  const statusTabs = ALL_STATUSES.map((status) => ({
+function buildStatusOptions(statusCounts: Record<string, number>, activeStatus: string): StatusOption[] {
+  const statusOptions = ALL_STATUSES.map((status) => ({
     status,
     key: status,
     label: STATUS_LABEL[status],
     count: statusCounts[status] ?? 0,
     tone: statusTone(status),
-  })).filter(({ status, count }) => isTabShown(status, count, activeStatus));
+  })).filter(({ status, count }) => isStatusShown(status, count, activeStatus));
 
   return [
-    { key: ALL_OPTION, label: "All", count: sumStatusCounts(statusCounts), tone: null },
-    ...statusTabs,
+    { key: ALL_OPTION, label: "All", count: sumStatusCounts(statusCounts), tone: ui.textMuted },
+    ...statusOptions,
   ];
 }
 
-interface StatusTabButtonProps {
-  tab: StatusTab;
+interface StatusIndexButtonProps {
+  option: StatusOption;
   isActive: boolean;
   onSelect: () => void;
 }
 
-function StatusTabButton({ tab, isActive, onSelect }: StatusTabButtonProps) {
+function StatusIndexButton({ option, isActive, onSelect }: StatusIndexButtonProps) {
   return (
     <ButtonBase
       aria-pressed={isActive}
       onClick={onSelect}
       sx={{
-        gap: 0.75,
-        py: 1.25,
-        fontSize: "0.84375rem",
-        fontWeight: isActive ? 600 : 500,
-        whiteSpace: "nowrap",
-        color: isActive ? ui.text : ui.textMuted,
-        borderBottom: `2px solid ${isActive ? ui.accent : "transparent"}`,
-        "&:hover": { color: ui.text },
+        display: "flex",
+        justifyContent: "flex-start",
+        gap: 1.5,
+        width: "100%",
+        minHeight: 42,
+        px: 1.5,
+        borderRadius: 1,
+        fontSize: "0.9375rem",
+        textAlign: "left",
+        fontWeight: isActive ? 700 : 400,
+        color: isActive ? ui.accentInk : ui.text,
+        backgroundColor: isActive ? ui.accent : "transparent",
+        "&:hover": { backgroundColor: isActive ? ui.accentHover : ui.hover },
       }}
     >
-      {tab.tone && (
-        <Box sx={{ width: 6, height: 6, borderRadius: "50%", bgcolor: tab.tone }} />
-      )}
-      {tab.label}
+      <StatusDot tone={isActive ? ui.brand : option.tone} />
+      {option.label}
       <Box
         component="span"
-        sx={{ fontFamily: fonts.mono, fontSize: "0.6875rem", color: tab.count ? ui.textMuted : ui.textFaint }}
+        sx={{ ml: "auto", fontSize: "0.875rem", fontWeight: 700, fontVariantNumeric: "tabular-nums" }}
       >
-        {tab.count}
+        {option.count}
       </Box>
     </ButtonBase>
   );
 }
 
-export function DashboardFilterBar({
-  sources,
-  statusCounts,
-  filters,
-  onChange,
-}: DashboardFilterBarProps) {
-  const updateFilter = <K extends keyof DashboardFilters>(
-    key: K,
-    value: DashboardFilters[K],
-  ) => onChange({ ...filters, [key]: value });
+type StatusFilterProps = Pick<DashboardFilterBarProps, "statusCounts" | "filters" | "onChange">;
 
+export function StatusIndex({ statusCounts, filters, onChange }: StatusFilterProps) {
   return (
-    <Box sx={{ mb: 2.5 }}>
-      <Box
-        aria-label="Filter by status"
-        sx={{
-          display: "flex",
-          gap: 2.5,
-          mb: 2,
-          boxShadow: `inset 0 -1px 0 ${ui.line}`,
-          overflowX: "auto",
-          overflowY: "hidden",
-          scrollbarWidth: "none",
-          "&::-webkit-scrollbar": { display: "none" },
-        }}
-      >
-        {buildStatusTabs(statusCounts, filters.status).map((tab) => (
-          <StatusTabButton
-            key={tab.key}
-            tab={tab}
-            isActive={filters.status === tab.key}
-            onSelect={() => updateFilter("status", tab.key)}
-          />
-        ))}
-      </Box>
-
-      <Stack direction="row" sx={{ flexWrap: "wrap", alignItems: "center", gap: 1 }}>
-        <PositionFilterField
-          value={filters.position}
-          onCommit={(position) => updateFilter("position", position)}
+    <Box
+      role="group"
+      aria-label="Filter by status"
+      sx={{ display: { xs: "none", md: "block" }, pt: 1, [STICKY_ONLY_IF_IT_FITS]: { position: "sticky", top: 24 } }}
+    >
+      <Typography sx={{ ...capsLabelSx, mb: 2 }}>Status</Typography>
+      {buildStatusOptions(statusCounts, filters.status).map((option) => (
+        <StatusIndexButton
+          key={option.key}
+          option={option}
+          isActive={filters.status === option.key}
+          onSelect={() => onChange({ ...filters, status: option.key })}
         />
-
-        <SourceFilterSelect
-          sources={sources}
-          value={filters.source}
-          onChange={(source) => updateFilter("source", source)}
-        />
-
-        <HasSalarySwitch
-          checked={filters.hasSalary}
-          onChange={(hasSalary) => updateFilter("hasSalary", hasSalary)}
-        />
-      </Stack>
+      ))}
     </Box>
+  );
+}
+
+function StatusSelect({ statusCounts, filters, onChange }: StatusFilterProps) {
+  return (
+    <Select
+      fullWidth
+      size="small"
+      value={filters.status}
+      onChange={(event) => onChange({ ...filters, status: event.target.value })}
+      SelectDisplayProps={{ "aria-label": "Filter by status" }}
+      sx={{ display: { md: "none" }, "& .MuiSelect-select": { whiteSpace: "normal" } }}
+    >
+      {buildStatusOptions(statusCounts, filters.status).map(({ key, label, count }) => (
+        <MenuItem key={key} value={key}>
+          {label} ({count})
+        </MenuItem>
+      ))}
+    </Select>
+  );
+}
+
+export function DashboardFilterBar({ sources, statusCounts, filters, onChange }: DashboardFilterBarProps) {
+  return (
+    <FilterRow
+      position={{ value: filters.position, onCommit: (position) => onChange({ ...filters, position }) }}
+      source={{ sources, value: filters.source, onChange: (source) => onChange({ ...filters, source }) }}
+      salary={{ checked: filters.hasSalary, onChange: (hasSalary) => onChange({ ...filters, hasSalary }) }}
+      statusSelect={<StatusSelect statusCounts={statusCounts} filters={filters} onChange={onChange} />}
+    />
   );
 }

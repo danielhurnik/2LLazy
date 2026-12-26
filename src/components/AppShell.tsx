@@ -1,74 +1,55 @@
 "use client";
-import { ReactNode } from "react";
-import {
-  Box,
-  Drawer,
-  List,
-  ListItemButton,
-  ListItemIcon,
-  ListItemText,
-  Typography,
-  Avatar,
-  IconButton,
-  Tooltip,
-  Divider,
-} from "@mui/material";
-import type { SvgIconComponent } from "@mui/icons-material";
-import SearchRoundedIcon from "@mui/icons-material/SearchRounded";
-import BookmarkBorderRoundedIcon from "@mui/icons-material/BookmarkBorderRounded";
-import ViewAgendaOutlinedIcon from "@mui/icons-material/ViewAgendaOutlined";
-import CalendarTodayOutlinedIcon from "@mui/icons-material/CalendarTodayOutlined";
-import BarChartRoundedIcon from "@mui/icons-material/BarChartRounded";
-import SettingsOutlinedIcon from "@mui/icons-material/SettingsOutlined";
-import LogoutRoundedIcon from "@mui/icons-material/LogoutRounded";
+import { ReactNode, useState, type MouseEvent } from "react";
+import { Avatar, Box, Button, ButtonBase, Drawer, IconButton, Menu, MenuItem, Typography } from "@mui/material";
+import MenuRoundedIcon from "@mui/icons-material/MenuRounded";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useSession, signOut } from "next-auth/react";
 import type { Session } from "next-auth";
-import { ui, fonts } from "@/theme/tokens";
+import { ui } from "@/theme/tokens";
 import { useScrapeProgress } from "@/context/ScrapeProgressContext";
 import { Wordmark } from "@/components/ui/Wordmark";
 
 const HOME_PATH = "/";
 const LOGIN_PATH = "/login";
-const DRAWER_WIDTH = { xs: 60, md: 220 };
-const CONTENT_MAX_WIDTH = 1040;
+const MAIN_NAV_ID = "main-navigation-sheet";
+const COMPACT_BAR_HEIGHT = 60;
+const WIDE_BAR_HEIGHT = 72;
+const WIDE_ONLY = { xs: "none", md: "flex" } as const;
+const COMPACT_ONLY = { xs: "flex", md: "none" } as const;
 
-const VISIBLE_WHEN_EXPANDED = { xs: "none", md: "block" } as const;
-const VISIBLE_WHEN_COLLAPSED = { xs: "block", md: "none" } as const;
-const CENTERED_WHEN_COLLAPSED = { xs: "center", md: "flex-start" } as const;
+const contentWidthSx = { width: "100%", maxWidth: 1240, mx: "auto", px: { xs: 2, md: 5 } } as const;
+const brandFocusSx = { "&:focus-visible, &.Mui-focusVisible": { outlineColor: ui.brand } } as const;
 
 interface NavItem {
   label: string;
   href: string;
-  Icon: SvgIconComponent;
 }
 
 const NAV_ITEMS: NavItem[] = [
-  { label: "Search jobs", href: HOME_PATH, Icon: SearchRoundedIcon },
-  { label: "Saved", href: "/favourites", Icon: BookmarkBorderRoundedIcon },
-  { label: "Dashboard", href: "/dashboard", Icon: ViewAgendaOutlinedIcon },
-  { label: "Interviews", href: "/interviews", Icon: CalendarTodayOutlinedIcon },
-  { label: "Stats", href: "/stats", Icon: BarChartRoundedIcon },
+  { label: "Search jobs", href: HOME_PATH },
+  { label: "Saved", href: "/favourites" },
+  { label: "Dashboard", href: "/dashboard" },
+  { label: "Interviews", href: "/interviews" },
+  { label: "Stats", href: "/stats" },
 ];
 
-const SETTINGS_ITEM: NavItem = { label: "Settings", href: "/settings", Icon: SettingsOutlinedIcon };
+const SETTINGS_ITEM: NavItem = { label: "Settings", href: "/settings" };
 
 function isActiveSection(pathname: string, href: string): boolean {
   if (href === HOME_PATH) return pathname === HOME_PATH;
   return pathname === href || pathname.startsWith(`${href}/`);
 }
 
-const ACTIVE_NAV_MARKER = {
-  content: '""',
-  position: "absolute",
-  left: -8,
-  top: 8,
-  bottom: 8,
-  width: 2,
-  borderRadius: 1,
-  backgroundColor: ui.accent,
-} as const;
+const logOut = () => signOut({ callbackUrl: LOGIN_PATH });
+
+function SearchProgress({ percent }: { percent: number }) {
+  return (
+    <Box component="span" sx={{ color: ui.brand, fontWeight: 700, fontVariantNumeric: "tabular-nums" }}>
+      {percent}%
+    </Box>
+  );
+}
 
 interface NavLinkProps {
   item: NavItem;
@@ -76,98 +57,141 @@ interface NavLinkProps {
   trailing?: ReactNode;
 }
 
-function NavLink({ item, active, trailing }: NavLinkProps) {
-  const { Icon } = item;
+function BarLink({ item, active, trailing }: NavLinkProps) {
   return (
-    <ListItemButton
-      component={Link}
-      href={item.href}
-      aria-current={active ? "page" : undefined}
-      aria-label={item.label}
-      sx={{
-        position: "relative",
-        mb: 0.25,
-        py: 0.875,
-        px: 1.25,
-        justifyContent: CENTERED_WHEN_COLLAPSED,
-        color: active ? ui.text : ui.textMuted,
-        backgroundColor: active ? ui.surface : "transparent",
-        "&:hover": { backgroundColor: active ? ui.surface : ui.raised, color: ui.text },
-        ...(active && { "&::before": ACTIVE_NAV_MARKER }),
-      }}
-    >
-      <ListItemIcon sx={{ minWidth: { xs: 0, md: 30 } }}>
-        <Icon sx={{ fontSize: 18 }} />
-      </ListItemIcon>
-      <ListItemText
-        primary={item.label}
-        sx={{ my: 0, display: VISIBLE_WHEN_EXPANDED }}
-        primaryTypographyProps={{ fontSize: "0.875rem", fontWeight: active ? 600 : 500 }}
-      />
+    <Box sx={{ display: "flex", alignItems: "center", gap: 0.75, height: "100%" }}>
+      <Box
+        component={Link}
+        href={item.href}
+        aria-current={active ? "page" : undefined}
+        sx={{
+          display: "flex",
+          alignItems: "center",
+          height: "100%",
+          whiteSpace: "nowrap",
+          textDecoration: "none",
+          color: active ? ui.accentInk : ui.navText,
+          fontWeight: active ? 700 : 400,
+          boxShadow: active ? `inset 0 -4px ${ui.brand}` : "none",
+          "&:hover": { backgroundColor: ui.accentHover },
+          "&:focus-visible": { outlineColor: ui.brand, outlineOffset: -3 },
+        }}
+      >
+        {item.label}
+      </Box>
       {trailing}
-    </ListItemButton>
+    </Box>
   );
 }
 
-function ScrapeProgressBadge({ percent }: { percent: number }) {
+function SheetLink({ item, active, trailing, onNavigate }: NavLinkProps & { onNavigate: () => void }) {
+  return (
+    <ButtonBase
+      component={Link}
+      href={item.href}
+      onClick={onNavigate}
+      aria-current={active ? "page" : undefined}
+      sx={{
+        display: "flex",
+        justifyContent: "flex-start",
+        gap: 1,
+        width: "100%",
+        minHeight: 48,
+        px: 2,
+        fontSize: "0.9375rem",
+        color: active ? ui.accentInk : ui.navText,
+        fontWeight: active ? 700 : 400,
+        boxShadow: active ? `inset 4px 0 ${ui.brand}` : "none",
+        "&:hover": { backgroundColor: ui.accentHover },
+        "&.Mui-focusVisible": { outlineColor: ui.brand, outlineOffset: -3 },
+      }}
+    >
+      {item.label}
+      {trailing}
+    </ButtonBase>
+  );
+}
+
+function AccountMenu({ user }: { user: Session["user"] }) {
+  const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   return (
     <>
-      <Typography
-        sx={{
-          display: VISIBLE_WHEN_EXPANDED,
-          fontFamily: fonts.mono,
-          fontSize: "0.6875rem",
-          color: ui.accent,
-        }}
+      <IconButton
+        aria-label="Account"
+        aria-haspopup="menu"
+        aria-expanded={anchor !== null}
+        onClick={(event: MouseEvent<HTMLElement>) => setAnchor(event.currentTarget)}
+        sx={{ p: 0, borderRadius: "50%", ...brandFocusSx }}
       >
-        {percent}%
-      </Typography>
-      <Box
-        sx={{
-          display: VISIBLE_WHEN_COLLAPSED,
-          position: "absolute",
-          top: 7,
-          right: 9,
-          width: 6,
-          height: 6,
-          borderRadius: "50%",
-          backgroundColor: ui.accent,
-        }}
-      />
+        <Avatar src={user.image ?? undefined} alt="">{user.name?.[0]?.toUpperCase()}</Avatar>
+      </IconButton>
+      <Menu
+        anchorEl={anchor}
+        open={anchor !== null}
+        onClose={() => setAnchor(null)}
+        anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
+        transformOrigin={{ vertical: "top", horizontal: "right" }}
+      >
+        <Identity user={user} color={ui.textMuted} />
+        <MenuItem onClick={logOut}>Log out</MenuItem>
+      </Menu>
     </>
   );
 }
 
-function AccountFooter({ user }: { user: Session["user"] }) {
+function Identity({ user, color }: { user: Session["user"]; color: string }) {
   return (
-    <Box
-      sx={{
-        display: "flex",
-        flexDirection: { xs: "column", md: "row" },
-        alignItems: "center",
-        gap: 1,
-        px: { xs: 0, md: 1 },
+    <Box component="li" role="presentation" sx={{ listStyle: "none", px: 1.5, py: 1, maxWidth: 320, overflowWrap: "anywhere" }}>
+      <Typography sx={{ fontWeight: 700 }}>{user.name}</Typography>
+      {user.email && <Typography variant="body2" sx={{ color }}>{user.email}</Typography>}
+    </Box>
+  );
+}
+
+interface NavigationSheetProps {
+  open: boolean;
+  pathname: string;
+  user?: Session["user"];
+  searchProgress: ReactNode;
+  onClose: () => void;
+}
+
+function NavigationSheet({ open, pathname, user, searchProgress, onClose }: NavigationSheetProps) {
+  return (
+    <Drawer
+      anchor="top"
+      open={open}
+      onClose={onClose}
+      sx={{ display: { md: "none" }, top: COMPACT_BAR_HEIGHT }}
+      slotProps={{ backdrop: { sx: { position: "absolute" } } }}
+      PaperProps={{
+        id: MAIN_NAV_ID,
+        square: true,
+        sx: { position: "absolute", maxHeight: "100%", backgroundColor: ui.masthead, color: ui.accentInk, boxShadow: "none" },
       }}
     >
-      <Avatar src={user.image ?? undefined} alt={user.name ?? "User"} sx={{ width: 26, height: 26 }}>
-        {user.name?.[0]?.toUpperCase()}
-      </Avatar>
-      <Box sx={{ minWidth: 0, flexGrow: 1, display: VISIBLE_WHEN_EXPANDED }}>
-        <Typography noWrap sx={{ fontSize: "0.8125rem", fontWeight: 500, lineHeight: 1.3 }}>
-          {user.name}
-        </Typography>
-        {user.email && (
-          <Typography noWrap sx={{ fontFamily: fonts.mono, fontSize: "0.6875rem", color: ui.textFaint }}>
-            {user.email}
-          </Typography>
-        )}
+      <Box component="nav" aria-label="Main" sx={{ py: 1 }}>
+        {[...NAV_ITEMS, SETTINGS_ITEM].map((item) => (
+          <SheetLink
+            key={item.href}
+            item={item}
+            active={isActiveSection(pathname, item.href)}
+            trailing={item.href === HOME_PATH ? searchProgress : undefined}
+            onNavigate={onClose}
+          />
+        ))}
       </Box>
-      <Tooltip title="Log out" placement="right">
-        <IconButton size="small" aria-label="Log out" onClick={() => signOut({ callbackUrl: LOGIN_PATH })}>
-          <LogoutRoundedIcon sx={{ fontSize: 17 }} />
-        </IconButton>
-      </Tooltip>
-    </Box>
+      {user && (
+        <Box component="ul" sx={{ m: 0, px: 0.5, py: 1, borderTop: `1px solid ${ui.accent}` }}>
+          <Identity user={user} color={ui.navText} />
+          <Box component="li" sx={{ listStyle: "none" }}>
+            <Button onClick={logOut} sx={{ color: ui.accentInk, "&:hover": { backgroundColor: ui.accentHover }, ...brandFocusSx }}>
+              Log out
+            </Button>
+          </Box>
+        </Box>
+      )}
+    </Drawer>
   );
 }
 
@@ -175,70 +199,78 @@ export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const { scraping, scrapePercent } = useScrapeProgress();
   const { data: session } = useSession();
+  const [isSheetOpen, setIsSheetOpen] = useState(false);
 
   if (pathname.startsWith(LOGIN_PATH)) {
     return <>{children}</>;
   }
 
-  const searchProgress = scraping ? <ScrapeProgressBadge percent={scrapePercent} /> : null;
+  const searchProgress = scraping ? <SearchProgress percent={scrapePercent} /> : null;
 
   return (
-    <Box sx={{ display: "flex", minHeight: "100vh" }}>
-      <Drawer
-        variant="permanent"
-        sx={{
-          width: DRAWER_WIDTH,
-          flexShrink: 0,
-          "& .MuiDrawer-paper": {
-            width: DRAWER_WIDTH,
-            boxSizing: "border-box",
-            display: "flex",
-            flexDirection: "column",
-            overflowX: "hidden",
-          },
-        }}
-      >
+    <>
+      <Box component="header" sx={{ backgroundColor: ui.masthead, color: ui.accentInk }}>
         <Box
-          component={Link}
-          href={HOME_PATH}
-          aria-label="2LLAZY home"
           sx={{
+            ...contentWidthSx,
             display: "flex",
-            justifyContent: CENTERED_WHEN_COLLAPSED,
-            px: { xs: 0, md: 2.25 },
-            pt: 2.75,
-            pb: 3,
-            textDecoration: "none",
+            alignItems: "center",
+            justifyContent: { xs: "space-between", md: "flex-start" },
+            height: { xs: COMPACT_BAR_HEIGHT, md: WIDE_BAR_HEIGHT },
+            gap: { xs: 3, lg: 9 },
           }}
         >
-          <Wordmark size={{ xs: 9, md: 16 }} />
-        </Box>
+          <Box
+            component={Link}
+            href={HOME_PATH}
+            aria-label="2LLAZY home"
+            sx={{ display: "flex", textDecoration: "none", "&:focus-visible": { outlineColor: ui.brand } }}
+          >
+            <Wordmark />
+          </Box>
 
-        <List sx={{ px: 1, pt: 0 }}>
-          {NAV_ITEMS.map((item) => (
-            <NavLink
-              key={item.href}
-              item={item}
-              active={isActiveSection(pathname, item.href)}
-              trailing={item.href === HOME_PATH ? searchProgress : undefined}
-            />
-          ))}
-        </List>
+          <Box component="nav" aria-label="Main" sx={{ display: WIDE_ONLY, height: "100%", gap: { md: 2, lg: 4 } }}>
+            {NAV_ITEMS.map((item) => (
+              <BarLink
+                key={item.href}
+                item={item}
+                active={isActiveSection(pathname, item.href)}
+                trailing={item.href === HOME_PATH ? searchProgress : undefined}
+              />
+            ))}
+          </Box>
 
-        <Box sx={{ mt: "auto", px: 1, pb: 1.5 }}>
-          <List disablePadding>
-            <NavLink item={SETTINGS_ITEM} active={isActiveSection(pathname, SETTINGS_ITEM.href)} />
-          </List>
-          <Divider sx={{ my: 1.25, mx: 0.5 }} />
-          {session?.user && <AccountFooter user={session.user} />}
-        </Box>
-      </Drawer>
+          <Box sx={{ display: WIDE_ONLY, alignItems: "center", height: "100%", gap: 2.5, ml: "auto" }}>
+            <BarLink item={SETTINGS_ITEM} active={isActiveSection(pathname, SETTINGS_ITEM.href)} />
+            {session?.user && <AccountMenu user={session.user} />}
+          </Box>
 
-      <Box component="main" sx={{ flexGrow: 1, minWidth: 0 }}>
-        <Box sx={{ maxWidth: CONTENT_MAX_WIDTH, px: { xs: 2, sm: 3, md: 5 }, pt: { xs: 3, md: 5 }, pb: 8 }}>
-          {children}
+          <Box sx={{ display: COMPACT_ONLY, alignItems: "center", gap: 1 }}>
+            {searchProgress}
+            <Button
+              startIcon={<MenuRoundedIcon />}
+              aria-expanded={isSheetOpen}
+              aria-controls={isSheetOpen ? MAIN_NAV_ID : undefined}
+              onClick={() => setIsSheetOpen(true)}
+              sx={{ px: 0.5, color: ui.accentInk, "&:hover": { backgroundColor: ui.accentHover }, ...brandFocusSx }}
+            >
+              Menu
+            </Button>
+          </Box>
         </Box>
       </Box>
-    </Box>
+
+      <NavigationSheet
+        open={isSheetOpen}
+        pathname={pathname}
+        user={session?.user}
+        searchProgress={searchProgress}
+        onClose={() => setIsSheetOpen(false)}
+      />
+
+      <Box component="main" sx={{ ...contentWidthSx, pt: { xs: 3, md: 5.5 }, pb: { xs: 4, md: 7 } }}>
+        {children}
+      </Box>
+    </>
   );
 }

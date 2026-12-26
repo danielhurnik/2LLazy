@@ -1,21 +1,22 @@
-import { Box, Card, Typography } from "@mui/material";
+import { Box, Typography } from "@mui/material";
 import dayjs from "dayjs";
 import type { Dayjs } from "dayjs";
 import { CalendarDayCell } from "./CalendarDayCell";
 import type { CalendarEntry } from "@/types";
-import { ui } from "@/theme/tokens";
+import { capsLabelSx, ui } from "@/theme/tokens";
 
 const WEEKDAY_LABELS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const DAYS_PER_WEEK = WEEKDAY_LABELS.length;
 const FIRST_WEEKEND_COLUMN = WEEKDAY_LABELS.indexOf("Sat");
-const WEEK_GRID_COLUMNS = `repeat(${DAYS_PER_WEEK}, 1fr)`;
+const WEEK_GRID_COLUMNS = `repeat(${DAYS_PER_WEEK}, minmax(0, 1fr))`;
 const DATETIME_LOCAL_FORMAT = "YYYY-MM-DDTHH:mm";
+const DAY_LABEL_FORMAT = "MMMM D";
 
 interface Props {
   currentMonth: Dayjs;
   entries: CalendarEntry[];
   onEntryClick: (entry: CalendarEntry) => void;
-  onDayDoubleClick: (date: string) => void;
+  onDayOpen: (date: string) => void;
 }
 
 const toMondayFirstWeekday = (sundayFirstWeekday: number) =>
@@ -43,28 +44,35 @@ function WeekdayHeader() {
       }}
     >
       {WEEKDAY_LABELS.map((label) => (
-        <Box key={label} sx={{ px: 1, py: 1 }}>
-          <Typography variant="overline" sx={{ color: ui.textFaint }}>
-            {label}
-          </Typography>
-        </Box>
+        <Typography
+          key={label}
+          sx={{
+            ...capsLabelSx,
+            px: { xs: 0, md: 1.25 },
+            lineHeight: "40px",
+            letterSpacing: { xs: 0, md: "1.4px" },
+            textAlign: { xs: "center", md: "left" },
+          }}
+        >
+          {label}
+        </Typography>
       ))}
     </Box>
   );
 }
 
-export function CalendarGrid({ currentMonth, entries, onEntryClick, onDayDoubleClick }: Props) {
+export function CalendarGrid({ currentMonth, entries, onEntryClick, onDayOpen }: Props) {
   const daysInMonth = currentMonth.daysInMonth();
   const leadingBlankCells = toMondayFirstWeekday(currentMonth.startOf("month").day());
   const totalCells = roundUpToWholeWeeks(leadingBlankCells + daysInMonth);
   const today = dayjs();
   const entriesByDay = groupEntriesByDayOfMonth(entries);
 
-  const handleDayDoubleClick = (dayNum: number) =>
-    onDayDoubleClick(currentMonth.date(dayNum).format(DATETIME_LOCAL_FORMAT));
+  const openDay = (dayNum: number) =>
+    onDayOpen(currentMonth.date(dayNum).format(DATETIME_LOCAL_FORMAT));
 
   return (
-    <Card>
+    <Box>
       <WeekdayHeader />
 
       <Box sx={{ display: "grid", gridTemplateColumns: WEEK_GRID_COLUMNS }}>
@@ -78,16 +86,17 @@ export function CalendarGrid({ currentMonth, entries, onEntryClick, onDayDoubleC
             <CalendarDayCell
               key={cellIndex}
               dayNum={dayNum}
+              dateLabel={currentMonth.date(dayNum).format(DAY_LABEL_FORMAT)}
               isCurrentMonth={isCurrentMonth}
               isToday={isToday}
               isWeekend={isWeekendColumn(cellIndex)}
               entries={dayEntries}
               onEntryClick={onEntryClick}
-              onDayDoubleClick={handleDayDoubleClick}
+              onDayOpen={openDay}
             />
           );
         })}
       </Box>
-    </Card>
+    </Box>
   );
 }

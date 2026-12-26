@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Box, Alert } from "@mui/material";
 import {
   DashboardFilterBar,
+  StatusIndex,
   sumStatusCounts,
   type DashboardFilters,
 } from "@/components/dashboard/DashboardFilterBar";
@@ -16,6 +17,7 @@ import { BoardSignInStrip } from "@/components/dashboard/BoardSignIn";
 import { updateApplicationStatus } from "@/lib/actions/applicationActions";
 import { ApplicationList } from "./ApplicationList";
 import type { Application, AppStatus } from "@/types";
+import { indexLayoutSx } from "@/theme/tokens";
 
 interface Props {
   applications: Application[];
@@ -55,7 +57,7 @@ function dashboardHref(filters: DashboardFilters): string {
 
 function describeTracking(trackedCount: number, awaitingReplyCount: number): string {
   if (trackedCount === 0) return "Nothing tracked yet";
-  return `${trackedCount} tracked · ${awaitingReplyCount} waiting on a reply or interview`;
+  return `${trackedCount} tracked · ${awaitingReplyCount} awaiting a reply or interview`;
 }
 
 export function DashboardClient({ applications, filters, sources, statusCounts, waitingCount }: Props) {
@@ -94,7 +96,11 @@ export function DashboardClient({ applications, filters, sources, statusCounts, 
 
   return (
     <Box>
-      <PageHeader title="Applications" meta={describeTracking(trackedCount, awaitingReplyCount)} />
+      <PageHeader
+        title="Applications"
+        meta={describeTracking(trackedCount, awaitingReplyCount)}
+        actions={<BoardSignInStrip />}
+      />
 
       {errorMessage && (
         <Alert severity="error" onClose={() => setErrorMessage(null)} sx={{ mb: 2 }}>
@@ -107,21 +113,23 @@ export function DashboardClient({ applications, filters, sources, statusCounts, 
         onShowWaiting={isShowingOnlyWaiting ? undefined : () => applyFilters(WAITING_ONLY_FILTERS)}
       />
 
-      <BoardSignInStrip />
-
-      <DashboardFilterBar
-        sources={sources}
-        statusCounts={statusCounts}
-        filters={filters}
-        onChange={applyFilters}
-      />
-
-      <ApplicationList
-        applications={applications}
-        isSaving={isPending}
-        onStatusClick={(applicationId, status) => setStatusChange({ applicationId, status })}
-        onClearFilters={hasActiveFilters ? clearFilters : undefined}
-      />
+      <Box sx={indexLayoutSx}>
+        <StatusIndex statusCounts={statusCounts} filters={filters} onChange={applyFilters} />
+        <Box sx={{ minWidth: 0 }}>
+          <DashboardFilterBar
+            sources={sources}
+            statusCounts={statusCounts}
+            filters={filters}
+            onChange={applyFilters}
+          />
+          <ApplicationList
+            applications={applications}
+            isSaving={isPending}
+            onStatusClick={(applicationId, status) => setStatusChange({ applicationId, status })}
+            onClearFilters={hasActiveFilters ? clearFilters : undefined}
+          />
+        </Box>
+      </Box>
 
       {statusChange && (
         <StatusChangeDialog

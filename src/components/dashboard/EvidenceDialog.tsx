@@ -11,7 +11,7 @@ import {
   Stack,
   Typography,
 } from "@mui/material";
-import { ui, fonts } from "@/theme/tokens";
+import { fonts, linkSx, ui } from "@/theme/tokens";
 
 interface EvidenceDialogProps {
   evidenceUrl: string;
@@ -52,15 +52,7 @@ async function fetchEvidenceListing(evidenceUrl: string): Promise<EvidenceListin
   }
 }
 
-const fileLinkSx = {
-  fontFamily: fonts.mono,
-  fontSize: "0.75rem",
-  color: ui.textMuted,
-  textDecoration: "underline",
-  textDecorationColor: ui.lineStrong,
-  textUnderlineOffset: 3,
-  "&:hover": { color: ui.text, textDecorationColor: ui.accent },
-} as const;
+const fileLinkSx = { ...linkSx, fontFamily: fonts.mono, fontSize: "0.8125rem", fontWeight: 400 } as const;
 
 function EvidenceFiles({ evidenceUrl, files }: { evidenceUrl: string; files: string[] }) {
   const screenshots = files.filter((file) => IMAGE_FILE.test(file));
@@ -78,15 +70,15 @@ function EvidenceFiles({ evidenceUrl, files }: { evidenceUrl: string; files: str
             component="img"
             src={fileUrl(evidenceUrl, file)}
             alt={stepCaption(file)}
-            sx={{ display: "block", width: "100%", border: `1px solid ${ui.line}`, borderRadius: 1 }}
+            sx={{ display: "block", width: "100%", border: `1px solid ${ui.line}` }}
           />
-          <Typography component="figcaption" sx={{ mt: 0.75, fontFamily: fonts.mono, fontSize: "0.75rem", color: ui.textFaint }}>
+          <Typography component="figcaption" variant="body2" sx={{ mt: 0.5, color: ui.textMuted }}>
             {stepCaption(file)}
           </Typography>
         </Box>
       ))}
       {records.length > 0 && (
-        <Stack direction="row" spacing={2} sx={{ flexWrap: "wrap" }}>
+        <Stack direction="row" sx={{ flexWrap: "wrap", columnGap: 2, rowGap: 1 }}>
           {records.map((file) => (
             <Box key={file} component="a" href={fileUrl(evidenceUrl, file)} target="_blank" rel="noreferrer" sx={fileLinkSx}>
               {file}
@@ -115,13 +107,13 @@ export function EvidenceDialog({ evidenceUrl, title, onClose }: EvidenceDialogPr
     <Dialog open onClose={onClose} fullWidth maxWidth="md">
       <DialogTitle>
         Evidence
-        <Typography component="span" sx={{ display: "block", mt: 0.25, color: ui.textMuted, fontSize: "0.8125rem" }}>
+        <Typography component="span" sx={{ display: "block", mt: 0.5, color: ui.textMuted }}>
           {title}
         </Typography>
       </DialogTitle>
       <DialogContent>
         {listing.state === "loading" && (
-          <Typography sx={{ fontFamily: fonts.mono, fontSize: "0.75rem", color: ui.textFaint }}>Loading…</Typography>
+          <Typography variant="body2" sx={{ color: ui.textMuted }}>Loading…</Typography>
         )}
         {listing.state === "failed" && (
           <Typography variant="body2" sx={{ color: ui.red }}>{listing.message}</Typography>

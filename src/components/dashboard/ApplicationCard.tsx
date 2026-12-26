@@ -1,26 +1,18 @@
 "use client";
 
 import { useState } from "react";
-import {
-  Card,
-  CardContent,
-  Stack,
-  Box,
-  Typography,
-  Button,
-  TextField,
-  Collapse,
-  ButtonBase,
-} from "@mui/material";
+import { Box, Button, ButtonBase, Card, Collapse, Stack, TextField, Typography } from "@mui/material";
+import ExpandMoreRoundedIcon from "@mui/icons-material/ExpandMoreRounded";
+import StickyNote2OutlinedIcon from "@mui/icons-material/StickyNote2Outlined";
 import { AUTO_APPLY_STATUSES, type Application, type AppStatus } from "@/types";
 import { StatusChip } from "@/components/ui/StatusChip";
-import { JobHeading, SourceLinkChip, lineClampSx } from "@/components/jobs/JobCard";
+import { JobHeading, SalaryText } from "@/components/jobs/JobCard";
 import { updateApplicationNotes } from "@/lib/actions/applicationActions";
-import { ui, fonts } from "@/theme/tokens";
+import { linkSx, listRowSx, ui } from "@/theme/tokens";
 import { useAutoApply, type AutoApplyRun } from "./useAutoApply";
 import { EvidenceDialog } from "./EvidenceDialog";
 import { AutoApplyConfirmDialog, AutoApplyPanel, evidenceUrlFor } from "./AutoApplyPanel";
-import { calloutSx, panelLinkSx } from "./panelStyles";
+import { calloutSx } from "./panelStyles";
 
 interface ApplicationCardProps {
   application: Application;
@@ -31,7 +23,6 @@ type ScheduledInterview = NonNullable<Application["interview"]>;
 
 const DATE_LOCALE = "en-GB";
 const NOTES_SAVE_FAILED_MESSAGE = "Could not save the note. Try again.";
-const COLLAPSED_DESCRIPTION_LINES = 2;
 
 function liveStatus(run: AutoApplyRun): AppStatus | null {
   if (run.waiting) return "WAITING_FOR_USER";
@@ -57,28 +48,26 @@ function SalaryAndAppliedLine({ salary, appliedAt, wasAutoApplied, onShowEvidenc
   if (!appliedAt && !salary) return null;
 
   return (
-    <Typography sx={{ mt: 1, fontFamily: fonts.mono, fontSize: "0.75rem", color: ui.textFaint }}>
-      {salary && <Box component="span" sx={{ color: ui.text }}>{salary}</Box>}
-      {salary && appliedAt && <Box component="span" sx={{ mx: 1 }}>·</Box>}
-      {appliedAt && `${wasAutoApplied ? "auto-applied" : "applied"} ${formatAppliedDate(appliedAt)}`}
-      {appliedAt && onShowEvidence && (
-        <>
-          <Box component="span" sx={{ mx: 1 }}>·</Box>
-          <ButtonBase onClick={onShowEvidence} sx={{ ...panelLinkSx, fontSize: "inherit", color: ui.textMuted }}>
-            evidence
-          </ButtonBase>
-        </>
+    <Box sx={{ display: "flex", flexWrap: "wrap", alignItems: "baseline", columnGap: 2, mt: 1 }}>
+      {salary && <SalaryText>{salary}</SalaryText>}
+      {appliedAt && (
+        <Typography variant="body2" sx={{ color: ui.textMuted, fontVariantNumeric: "tabular-nums" }}>
+          {wasAutoApplied ? "auto-applied" : "applied"} {formatAppliedDate(appliedAt)}
+        </Typography>
       )}
-    </Typography>
+      {appliedAt && onShowEvidence && (
+        <ButtonBase onClick={onShowEvidence} sx={linkSx}>
+          evidence
+        </ButtonBase>
+      )}
+    </Box>
   );
 }
 
 function NotePreview({ note }: { note: string }) {
   return (
-    <Typography variant="body2" noWrap sx={{ mt: 1, color: ui.textMuted }}>
-      <Box component="span" sx={{ fontFamily: fonts.mono, fontSize: "0.72rem", color: ui.textFaint, mr: 1 }}>
-        note
-      </Box>
+    <Typography variant="body2" sx={{ mt: 1, maxWidth: "74ch", color: ui.textMuted }}>
+      <Box component="span" sx={{ fontWeight: 700, mr: 1 }}>note</Box>
       {note}
     </Typography>
   );
@@ -94,9 +83,10 @@ interface NotesEditorProps {
 
 function NotesEditor({ notes, isSaving, saveError, onNotesChange, onSave }: NotesEditorProps) {
   return (
-    <Box sx={{ mt: 1.5 }}>
+    <Box sx={{ pt: 1 }}>
       <TextField
         multiline
+        inputProps={{ "aria-label": "Notes" }}
         minRows={2}
         maxRows={5}
         fullWidth
@@ -121,24 +111,18 @@ function NotesEditor({ notes, isSaving, saveError, onNotesChange, onSave }: Note
 
 function InterviewBanner({ interview }: { interview: ScheduledInterview }) {
   return (
-    <Box sx={calloutSx(ui.green)}>
-      <Typography variant="body2" sx={{ color: ui.text }}>
-        Interview{" "}
-        <Box component="span" sx={{ fontFamily: fonts.mono, fontSize: "0.78rem", color: ui.textMuted, ml: 0.5 }}>
-          {formatInterviewTime(interview.scheduledAt)}{" "}
-          · {interview.durationMinutes} min
-        </Box>
-        {interview.notes && (
-          <Box component="span" sx={{ color: ui.textMuted }}> · {interview.notes}</Box>
-        )}
-      </Typography>
-    </Box>
+    <Typography variant="body2" sx={calloutSx("success")}>
+      <Box component="span" sx={{ fontWeight: 700 }}>Interview</Box>{" "}
+      {formatInterviewTime(interview.scheduledAt)} · {interview.durationMinutes} min
+      {interview.notes && ` · ${interview.notes}`}
+    </Typography>
   );
 }
 
 export function ApplicationCard({ application, onStatusClick }: ApplicationCardProps) {
   const { job, interview } = application;
   const [isNotesOpen, setIsNotesOpen] = useState(false);
+  const [isDescriptionOpen, setIsDescriptionOpen] = useState(false);
   const savedNotes = application.notes ?? "";
   const [notes, setNotes] = useState(savedNotes);
   const [lastSeenSavedNotes, setLastSeenSavedNotes] = useState(savedNotes);
@@ -179,87 +163,88 @@ export function ApplicationCard({ application, onStatusClick }: ApplicationCardP
   };
 
   return (
-    <Card>
-      <CardContent sx={{ pb: "14px !important" }}>
-        <Stack direction="row" justifyContent="space-between" alignItems="flex-start" gap={2}>
-          <JobHeading title={job.title} company={job.company} location={job.location} />
-          <Box sx={{ flexShrink: 0, pt: "1px" }}>
-            <StatusChip status={liveStatus(run) ?? application.status} />
-          </Box>
-        </Stack>
-
-        <SalaryAndAppliedLine
-          salary={job.salary}
-          appliedAt={application.appliedAt}
-          wasAutoApplied={Boolean(application.appliedVia)}
-          onShowEvidence={showAppliedEvidence}
+    <Card sx={listRowSx}>
+      <Stack
+        direction={{ xs: "column", md: "row-reverse" }}
+        justifyContent="space-between"
+        alignItems="flex-start"
+        gap={{ xs: 1, md: 2 }}
+      >
+        <StatusChip
+          status={liveStatus(run) ?? application.status}
+          onClick={() => onStatusClick(application.id, application.status)}
         />
-
-        {job.description && (
-          <Typography
-            variant="body2"
-            sx={{ mt: 1.25, color: ui.textMuted, ...lineClampSx(COLLAPSED_DESCRIPTION_LINES) }}
-          >
-            {job.description}
-          </Typography>
-        )}
-
-        {!isNotesOpen && notes && <NotePreview note={notes} />}
-
-        <Collapse in={isNotesOpen}>
-          <NotesEditor
-            notes={notes}
-            isSaving={isSavingNotes}
-            saveError={notesSaveError}
-            onNotesChange={setNotes}
-            onSave={saveNotes}
+        <Box sx={{ minWidth: 0 }}>
+          <JobHeading job={job} />
+          <SalaryAndAppliedLine
+            salary={job.salary}
+            appliedAt={application.appliedAt}
+            wasAutoApplied={Boolean(application.appliedVia)}
+            onShowEvidence={showAppliedEvidence}
           />
-        </Collapse>
+        </Box>
+      </Stack>
 
-        {interview && <InterviewBanner interview={interview} />}
+      {interview && <InterviewBanner interview={interview} />}
+      {!isNotesOpen && notes && <NotePreview note={notes} />}
 
-        <AutoApplyPanel
-          application={application}
-          run={run}
-          resumeState={resumeState}
-          onContinue={resume}
-          onShowEvidence={setShownEvidenceUrl}
-        />
+      <AutoApplyPanel
+        application={application}
+        run={run}
+        resumeState={resumeState}
+        onContinue={resume}
+        onShowEvidence={setShownEvidenceUrl}
+      />
 
-        <Stack
-          direction="row"
-          alignItems="center"
-          sx={{ mt: 1.75, pt: 1.5, borderTop: `1px solid ${ui.line}`, flexWrap: "wrap", gap: 1 }}
-        >
-          <Button size="small" variant="outlined" onClick={() => onStatusClick(application.id, application.status)}>
-            Status
-          </Button>
-
+      <Stack direction="row" alignItems="center" sx={{ mt: { xs: 0.5, md: 1.5 }, flexWrap: "wrap", columnGap: 1, ml: -1 }}>
+        {job.description && (
           <Button
             size="small"
-            variant="text"
-            onClick={() => setIsNotesOpen((isOpen) => !isOpen)}
-            sx={isNotesOpen ? { color: ui.text, backgroundColor: ui.hover } : undefined}
+            aria-expanded={isDescriptionOpen}
+            onClick={() => setIsDescriptionOpen((isOpen) => !isOpen)}
+            startIcon={<ExpandMoreRoundedIcon sx={{ transform: isDescriptionOpen ? "rotate(180deg)" : "none" }} />}
+            sx={{ px: 1 }}
           >
-            {isNotesOpen ? "Close notes" : "Notes"}
+            Description
           </Button>
+        )}
 
-          {canAutoApply && (
-            <Button
-              size="small"
-              variant="outlined"
-              disabled={run.isRunning}
-              onClick={() => setIsConfirmingAutoApply(true)}
-            >
-              {run.isRunning ? "Filling in…" : "Fill in form"}
-            </Button>
-          )}
+        <Button
+          size="small"
+          aria-expanded={isNotesOpen}
+          onClick={() => setIsNotesOpen((isOpen) => !isOpen)}
+          startIcon={<StickyNote2OutlinedIcon />}
+          sx={{ px: 1 }}
+        >
+          {isNotesOpen ? "Close notes" : "Notes"}
+        </Button>
 
-          <Box sx={{ flexGrow: 1 }} />
+        {canAutoApply && (
+          <Button
+            size="small"
+            variant="outlined"
+            disabled={run.isRunning}
+            aria-busy={run.isRunning}
+            onClick={() => setIsConfirmingAutoApply(true)}
+          >
+            {run.isRunning ? "Filling in…" : "Fill in form"}
+          </Button>
+        )}
+      </Stack>
 
-          <SourceLinkChip source={job.source} sourceUrl={job.sourceUrl} />
-        </Stack>
-      </CardContent>
+      <Collapse in={isDescriptionOpen} unmountOnExit>
+        <Typography sx={{ pt: 1, maxWidth: "74ch", color: ui.textMuted }}>{job.description}</Typography>
+      </Collapse>
+
+      <Collapse in={isNotesOpen}>
+        <NotesEditor
+          notes={notes}
+          isSaving={isSavingNotes}
+          saveError={notesSaveError}
+          onNotesChange={setNotes}
+          onSave={saveNotes}
+        />
+      </Collapse>
 
       {isConfirmingAutoApply && (
         <AutoApplyConfirmDialog

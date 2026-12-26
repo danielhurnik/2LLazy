@@ -1,8 +1,9 @@
-import { Stack, Button } from "@mui/material";
+import { Box, Button } from "@mui/material";
 import Link from "next/link";
 import { JobCard } from "@/components/jobs/JobCard";
 import { EmptyState } from "@/components/ui/EmptyState";
 import type { JobItem } from "@/types";
+import { ui } from "@/theme/tokens";
 
 interface Props {
   jobs: JobItem[];
@@ -37,7 +38,7 @@ export function FavouritesJobList({
   if (jobs.length === 0) return <NoSavedJobs />;
 
   return (
-    <Stack spacing={1.25}>
+    <Box sx={{ borderBottom: `1px solid ${ui.line}` }}>
       {jobs.map((job) => (
         <JobCard
           key={job.id}
@@ -49,6 +50,6 @@ export function FavouritesJobList({
           onToggleFavourite={onToggleFavourite}
         />
       ))}
-    </Stack>
+    </Box>
   );
 }

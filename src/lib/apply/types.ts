@@ -1,7 +1,7 @@
 import type { Page } from "playwright";
 import type { Evidence } from "./evidence";
 
-export type ApplyOutcome = "APPLIED" | "NEEDS_MANUAL" | "FAILED";
+export type ApplyOutcome = "APPLIED" | "NEEDS_MANUAL" | "FAILED" | "PENDING";
 
 export interface ApplyFile {
   name: string;
@@ -59,6 +59,7 @@ export interface ApplyResult {
   status: ApplyOutcome;
   message?: string;
   submitted?: Record<string, string>;
+  keepWindowOpen?: boolean;
 }
 
 export interface ApplyAdapter {

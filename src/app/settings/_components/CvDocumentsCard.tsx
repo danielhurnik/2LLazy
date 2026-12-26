@@ -6,8 +6,6 @@ import type { ReactNode } from "react";
 import {
   Box,
   Typography,
-  Card,
-  CardContent,
   Button,
   Stack,
   Alert,
@@ -17,6 +15,7 @@ import {
 } from "@mui/material";
 import UploadFileIcon from "@mui/icons-material/UploadFile";
 import DeleteOutlineRoundedIcon from "@mui/icons-material/DeleteOutlineRounded";
+import { SettingsSection } from "@/components/ui/SettingsSection";
 import { ui, fonts } from "@/theme/tokens";
 import type { UploadedFile } from "@/types";
 import { uploadCvAction, deleteUploadedFileAction } from "@/lib/actions/settingsActions";
@@ -35,7 +34,7 @@ interface Props {
 
 function InlineCode({ children }: { children: ReactNode }) {
   return (
-    <Box component="code" sx={{ fontFamily: fonts.mono, fontSize: "0.8em", color: ui.text }}>
+    <Box component="code" sx={{ fontFamily: fonts.mono, fontSize: "0.8125rem", color: ui.text }}>
       {children}
     </Box>
   );
@@ -55,12 +54,12 @@ function UploadedFileRow({
       direction="row"
       alignItems="center"
       spacing={1.5}
-      sx={{ px: 1.5, py: 0.75, "& + &": { borderTop: `1px solid ${ui.line}` } }}
+      sx={{ py: 1, borderTop: `1px solid ${ui.line}`, "&:last-of-type": { borderBottom: `1px solid ${ui.line}` } }}
     >
-      <Typography variant="body2" noWrap sx={{ minWidth: 0, flexGrow: 1 }}>
+      <Typography sx={{ minWidth: 0, flexGrow: 1 }}>
         {file.filename}
       </Typography>
-      <Typography sx={{ fontFamily: fonts.mono, fontSize: "0.72rem", color: ui.textFaint, flexShrink: 0 }}>
+      <Typography variant="body2" sx={{ color: ui.textMuted, flexShrink: 0, fontVariantNumeric: "tabular-nums" }}>
         {formatKilobytes(file.size)}
       </Typography>
       <Tooltip title="Delete file">
@@ -116,14 +115,15 @@ export function CvDocumentsCard({ uploadedFiles }: Props) {
   };
 
   return (
-    <Card sx={{ mb: 2 }}>
-      <CardContent>
-        <Typography variant="h6">CV and documents</Typography>
-        <Typography variant="body2" color="text.secondary" sx={{ mt: 0.25, mb: 2 }}>
+    <SettingsSection
+      title="CV and documents"
+      description={
+        <>
           Your most recently uploaded file is used as your CV. Accepted:{" "}
-          <InlineCode>{ACCEPTED_FILE_TYPES}</InlineCode>
-        </Typography>
-
+          <InlineCode>{ACCEPTED_FILE_TYPES.replaceAll(",", ", ")}</InlineCode>
+        </>
+      }
+    >
         {message && (
           <Alert severity={message.type} onClose={clearMessage} sx={{ mb: 2 }}>
             {message.text}
@@ -155,7 +155,7 @@ export function CvDocumentsCard({ uploadedFiles }: Props) {
           </Button>
         </form>
 
-        <Stack sx={{ border: hasFiles ? `1px solid ${ui.line}` : "none", borderRadius: 1 }}>
+        <Stack>
           {uploadedFiles.map((file) => (
             <UploadedFileRow
               key={file.id}
@@ -170,7 +170,6 @@ export function CvDocumentsCard({ uploadedFiles }: Props) {
             </Typography>
           )}
         </Stack>
-      </CardContent>
-    </Card>
+    </SettingsSection>
   );
 }

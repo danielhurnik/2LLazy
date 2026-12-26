@@ -41,20 +41,6 @@ const AUTOMATION_ONLY_STATUSES: AppStatus[] = ["APPLYING", "WAITING_FOR_USER"];
 
 export const MANUAL_STATUSES: AppStatus[] = ALL_STATUSES.filter((status) => !AUTOMATION_ONLY_STATUSES.includes(status));
 
-type StatusColor = "default" | "primary" | "info" | "success" | "error" | "warning";
-
-export const STATUS_COLOR: Record<AppStatus, StatusColor> = {
-  PENDING: "default",
-  APPLYING: "info",
-  WAITING_FOR_USER: "warning",
-  NEEDS_MANUAL: "warning",
-  APPLIED: "info",
-  INTERVIEW: "success",
-  OFFER: "primary",
-  REJECTED: "error",
-  FAILED: "warning",
-};
-
 const SOURCE_HOST: Record<string, string> = {
   STARTUPJOBS: "startupjobs.cz",
   JOBSTACK: "jobstack.it",
@@ -145,6 +131,10 @@ interface ScheduledNoteFields {
 export interface CalendarEntry {
   id: string;
   type: "interview" | "event";
+  source?: "google";
+  readOnly?: boolean;
+  allDay?: boolean;
+  externalUrl?: string;
   title: string;
   subtitle?: string;
   scheduledAt: string;
