@@ -1,4 +1,4 @@
-import { normalizeText } from "@/lib/text";
+import { mentionsTerm, normalizeTechText, normalizeText } from "@/lib/text";
 import { batchProcess } from "@/lib/scrapers/utils";
 import { sourcesConfigFor, type Employer } from "../config";
 import { canonicalUrl } from "../dedupe";
@@ -27,8 +27,8 @@ export function locatedInCountry(posting: Pick<AtsPosting, "location" | "remote"
 export function mentionsQuery(posting: Pick<AtsPosting, "description">, request: SearchRequest): boolean {
   const queryTokens = tokens(request.query);
   if (queryTokens.length === 0) return false;
-  const description = normalizeText(posting.description);
-  return queryTokens.every((token) => description.includes(token));
+  const description = normalizeTechText(posting.description);
+  return queryTokens.every((token) => mentionsTerm(description, token));
 }
 
 const ATS_WITH_PUBLIC_APPLY_API = new Set<Employer["ats"]>(["recruitee", "smartrecruiters"]);

@@ -1,7 +1,7 @@
 import type { QueryIntent } from "@/lib/queryIntent";
 import type { SearchProfile } from "./profile";
 import { EMPTY_FEATURES, type FeatureVector } from "./ranker";
-import { normalizeText } from "@/lib/text";
+import { mentionsTerm, normalizeTechText, normalizeText, techLabel } from "@/lib/text";
 import { MS_PER_DAY } from "@/lib/time";
 import { detectCity, detectSeniority, type NormalizedJob, type Seniority } from "./normalize";
 
@@ -82,7 +82,7 @@ const contribution = (value: number, reason?: string, totalMultiplier?: number):
 });
 
 export function tokens(text: string): string[] {
-  const words = normalizeText(text)
+  const words = normalizeTechText(text)
     .split(" ")
     .filter((word) => word.length >= MIN_TOKEN_LENGTH && !STOPWORDS.has(word));
   return Array.from(new Set(words));
@@ -98,22 +98,21 @@ function wantedSeniority(skillLevel: string): Seniority | undefined {
 }
 
 function titleContribution(req: ScoreRequest, normalizedTitle: string): Contribution {
-  const normalizedQuery = normalizeText(req.query);
-  if (normalizedQuery && normalizedTitle.includes(normalizedQuery)) {
+  if (mentionsTerm(normalizedTitle, normalizeTechText(req.query))) {
     return contribution(TITLE_SCORE.containsQuery, `Title matches "${req.query.trim()}"`);
   }
-  const includedTitle = req.intent.includedTitles.find((title) => normalizedTitle.includes(normalizeText(title)));
+  const includedTitle = req.intent.includedTitles.find((title) => mentionsTerm(normalizedTitle, normalizeTechText(title)));
   if (includedTitle) return contribution(TITLE_SCORE.containsIncludedTitle, `Title matches "${includedTitle}"`);
 
   const queryTokens = tokens(req.query);
-  const foundTokens = queryTokens.filter((token) => normalizedTitle.includes(token));
+  const foundTokens = queryTokens.filter((token) => mentionsTerm(normalizedTitle, token));
   if (queryTokens.length === 0 || foundTokens.length === 0) return contribution(0);
   const coverage = foundTokens.length / queryTokens.length;
-  return contribution(TITLE_SCORE.allQueryTokens * coverage, `Title mentions ${foundTokens.join(", ")}`);
+  return contribution(TITLE_SCORE.allQueryTokens * coverage, `Title mentions ${foundTokens.map(techLabel).join(", ")}`);
 }
 
 function excludedTitleIn(normalizedTitle: string, intent: QueryIntent): string | undefined {
-  return intent.excludedTitles.find((title) => new RegExp(`\\b${normalizeText(title)}\\b`).test(normalizedTitle));
+  return intent.excludedTitles.find((title) => new RegExp(`\\b${normalizeTechText(title)}\\b`).test(normalizedTitle));
 }
 
 function keywordContribution(req: ScoreRequest, job: NormalizedJob): Contribution {
@@ -128,7 +127,7 @@ function keywordContribution(req: ScoreRequest, job: NormalizedJob): Contributio
   const value = Math.min(1, hits.length / Math.min(vocabulary.size, KEYWORD_HITS_FOR_FULL_SCORE));
   if (hits.length === 0) return contribution(value);
   const plural = hits.length === 1 ? "" : "s";
-  const examples = hits.slice(0, KEYWORD_EXAMPLES_IN_REASON).join(", ");
+  const examples = hits.slice(0, KEYWORD_EXAMPLES_IN_REASON).map(techLabel).join(", ");
   return contribution(value, `${hits.length} matching keyword${plural} (${examples})`);
 }
 
@@ -199,9 +198,9 @@ function salaryContribution(req: ScoreRequest, job: NormalizedJob): Contribution
 }
 
 function profileSkillsContribution(profile: SearchProfile, job: NormalizedJob): Contribution {
-  const wanted = new Set(profile.skills.map(normalizeText));
+  const wanted = new Set(profile.skills.map(normalizeTechText));
   if (wanted.size === 0) return contribution(0);
-  const shared = job.skills.filter((skill) => wanted.has(normalizeText(skill)));
+  const shared = job.skills.filter((skill) => wanted.has(normalizeTechText(skill)));
   const value = Math.min(1, shared.length / Math.min(wanted.size, PROFILE_SKILLS_FOR_FULL_SCORE));
   if (shared.length === 0) return contribution(value);
   const extra = shared.length - PROFILE_SKILL_EXAMPLES_IN_REASON;
@@ -211,7 +210,7 @@ function profileSkillsContribution(profile: SearchProfile, job: NormalizedJob): 
 }
 
 function profileTitleContribution(profile: SearchProfile, normalizedTitle: string): Contribution {
-  const fits = profile.titles.some((title) => normalizedTitle.includes(normalizeText(title)));
+  const fits = profile.titles.some((title) => mentionsTerm(normalizedTitle, normalizeTechText(title)));
   return fits ? contribution(1, "Title fits your CV") : contribution(0);
 }
 
@@ -224,7 +223,7 @@ function profileContributions(req: ScoreRequest, job: NormalizedJob, normalizedT
 }
 
 export function scoreJob(req: ScoreRequest, job: NormalizedJob, firstSeenAt?: Date): ScoredJob {
-  const normalizedTitle = normalizeText(job.title);
+  const normalizedTitle = normalizeTechText(job.title);
   const title = titleContribution(req, normalizedTitle);
 
   const nothingInTitleRescuesIt = title.value === 0;

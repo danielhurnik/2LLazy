@@ -1,4 +1,4 @@
-import { normalizeText } from "@/lib/text";
+import { mentionsTerm, normalizeTechText } from "@/lib/text";
 import * as cheerio from "cheerio";
 import { batchProcess } from "@/lib/scrapers/utils";
 import { absoluteUrl, fetchHtml, fetchText, HttpError } from "../http";
@@ -98,7 +98,7 @@ export function searchResults(html: string): SearchResult[] {
 
 function pathText(url: string): string {
   try {
-    return normalizeText(decodeURIComponent(new URL(url).pathname));
+    return normalizeTechText(decodeURIComponent(new URL(url).pathname));
   } catch {
     return "";
   }
@@ -118,9 +118,9 @@ export function hopLinks($: cheerio.CheerioAPI, pageUrl: string, query: string, 
   $("a[href]").each((_, anchor) => {
     const href = absoluteUrl($(anchor).attr("href"), pageUrl)?.split("#")[0];
     if (!href || hostOf(href) !== host || href === pageUrl || scored.has(href)) return;
-    const anchorText = normalizeText($(anchor).text());
-    const mentionsQuery = words.some((word) => anchorText.includes(word) || pathText(href).includes(word));
-    if (mentionsQuery) scored.set(href, looksLikeDetailPage(href) + (words.some((word) => anchorText.includes(word)) ? 1 : 0));
+    const anchorText = normalizeTechText($(anchor).text());
+    const mentionsQuery = words.some((word) => mentionsTerm(anchorText, word) || mentionsTerm(pathText(href), word));
+    if (mentionsQuery) scored.set(href, looksLikeDetailPage(href) + (words.some((word) => mentionsTerm(anchorText, word)) ? 1 : 0));
   });
   return Array.from(scored.entries())
     .sort((a, b) => b[1] - a[1])

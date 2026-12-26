@@ -1,6 +1,6 @@
 import type { JobSource as JobSourceEnum } from "@prisma/client";
 import type { ApplyPath, CountryCode, RawJob } from "./sources/types";
-import { normalizeText } from "@/lib/text";
+import { normalizeTechText, normalizeText } from "@/lib/text";
 import { canonicalUrl, dedupeRepeatedHalf } from "./dedupe";
 import { boardFormApplyPath, emailApplyPath, emailsInText } from "./sources/contact";
 
@@ -211,12 +211,8 @@ export function parseSalary(text: string | undefined): ParsedSalary {
   return { min: Math.round(min), max: Math.round(max), currency, period };
 }
 
-function spellOutSymbolsThatNormalizingDrops(text: string): string {
-  return text.replace(/c#/gi, " csharp ").replace(/\.net\b/gi, " dotnet ").replace(/c\+\+/gi, " cpp ");
-}
-
 export function extractSkills(text: string): string[] {
-  const folded = normalizeText(spellOutSymbolsThatNormalizingDrops(text));
+  const folded = normalizeTechText(text);
   return SKILL_PATTERNS.filter(([, pattern]) => pattern.test(folded)).map(([name]) => name);
 }
 

@@ -1,15 +1,9 @@
-import { normalizeText } from "@/lib/text";
+import { mentionsTerm, normalizeTechText } from "@/lib/text";
 import { tokens } from "../score";
 import type { SearchRequest } from "./types";
 
-export function titleMatches(title: string, request: SearchRequest): boolean {
-  const normalizedTitle = normalizeText(title);
-  if (!normalizedTitle) return false;
-  const normalizedQuery = normalizeText(request.query);
-  if (normalizedQuery && normalizedTitle.includes(normalizedQuery)) return true;
-  const mentionsIncludedTitle = request.intent.includedTitles.some((pattern) =>
-    normalizedTitle.includes(normalizeText(pattern)),
-  );
-  if (mentionsIncludedTitle) return true;
-  return tokens(request.query).some((token) => normalizedTitle.includes(token));
+export function titleMatches(title: string, request: Pick<SearchRequest, "query" | "intent">): boolean {
+  const normalizedTitle = normalizeTechText(title);
+  const wanted = [request.query, ...request.intent.includedTitles].map(normalizeTechText);
+  return [...wanted, ...tokens(request.query)].some((term) => mentionsTerm(normalizedTitle, term));
 }
