@@ -15,14 +15,10 @@ import {
 import ExpandMoreRoundedIcon from "@mui/icons-material/ExpandMoreRounded";
 import SearchRoundedIcon from "@mui/icons-material/SearchRounded";
 import { sourceLabel } from "@/types";
+import { ALL_OPTION, type PostingFilters } from "@/lib/jobs/postingFilters";
 import { capsLabelSx, ui } from "@/theme/tokens";
 
-export const ALL_OPTION = "ALL";
-
-export interface JobFilters {
-  source: string;
-  position: string;
-  hasSalary: boolean;
+export interface JobFilters extends PostingFilters {
   workType: string;
   city: string;
   salaryMin: string;
@@ -39,10 +35,10 @@ export const DEFAULT_JOB_FILTERS: JobFilters = {
   salaryMax: "",
 };
 
-interface JobFilterBarProps {
+interface FilterControlsProps<T extends PostingFilters> {
   sources: string[];
-  filters: JobFilters;
-  onChange: (filters: JobFilters) => void;
+  filters: T;
+  onChange: (filters: T) => void;
 }
 
 const WORK_TYPES = [
@@ -221,8 +217,8 @@ function FilterGroup({ label, children }: { label: string; children: ReactNode }
   );
 }
 
-function useFilterUpdate({ filters, onChange }: JobFilterBarProps) {
-  return <K extends keyof JobFilters>(key: K, value: JobFilters[K]) => onChange({ ...filters, [key]: value });
+function useFilterUpdate<T extends PostingFilters>({ filters, onChange }: FilterControlsProps<T>) {
+  return <K extends keyof T>(key: K, value: T[K]) => onChange({ ...filters, [key]: value });
 }
 
 interface FilterRowProps {
@@ -254,7 +250,7 @@ export function FilterRow({ position, source, salary, statusSelect }: FilterRowP
   );
 }
 
-export function JobFilterBar(props: JobFilterBarProps) {
+export function JobFilterBar(props: FilterControlsProps<PostingFilters>) {
   const { sources, filters } = props;
   const updateFilter = useFilterUpdate(props);
   return (
@@ -266,7 +262,7 @@ export function JobFilterBar(props: JobFilterBarProps) {
   );
 }
 
-export function JobFilterPanel(props: JobFilterBarProps) {
+export function JobFilterPanel(props: FilterControlsProps<JobFilters>) {
   const { sources, filters } = props;
   const updateFilter = useFilterUpdate(props);
   const panelId = useId();

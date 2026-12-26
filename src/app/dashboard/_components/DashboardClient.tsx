@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useCallback, useDeferredValue, useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Box, Alert } from "@mui/material";
 import {
@@ -9,22 +9,25 @@ import {
   sumStatusCounts,
   type DashboardFilters,
 } from "@/components/dashboard/DashboardFilterBar";
-import { ALL_OPTION } from "@/components/jobs/JobFilterBar";
+import { useUrlFilters } from "@/components/jobs/useUrlFilters";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { StatusChangeDialog } from "@/components/dialogs/StatusChangeDialog";
 import { NeedsYouBanner } from "@/components/dashboard/NeedsYouBanner";
 import { BoardSignInStrip } from "@/components/dashboard/BoardSignIn";
 import { updateApplicationStatus } from "@/lib/actions/applicationActions";
 import { ApplicationList } from "./ApplicationList";
-import type { Application, AppStatus } from "@/types";
+import {
+  ALL_OPTION,
+  distinctSources,
+  matchesPosting,
+  postingFilterParams,
+  readPostingFilters,
+} from "@/lib/jobs/postingFilters";
+import { ALL_STATUSES, type Application, type AppStatus } from "@/types";
 import { indexLayoutSx } from "@/theme/tokens";
 
 interface Props {
   applications: Application[];
-  filters: DashboardFilters;
-  sources: string[];
-  statusCounts: Record<string, number>;
-  waitingCount: number;
 }
 
 interface StatusChangeDraft {
@@ -32,7 +35,6 @@ interface StatusChangeDraft {
   status: AppStatus;
 }
 
-const DASHBOARD_PATH = "/dashboard";
 const AWAITING_REPLY_STATUSES: AppStatus[] = ["APPLIED", "INTERVIEW"];
 const WAITING_ONLY_FILTERS: DashboardFilters = {
   status: "WAITING_FOR_USER",
@@ -41,18 +43,22 @@ const WAITING_ONLY_FILTERS: DashboardFilters = {
   hasSalary: false,
 };
 
-function toSearchParams({ status, source, position, hasSalary }: DashboardFilters): URLSearchParams {
-  const params = new URLSearchParams();
-  if (status !== ALL_OPTION) params.set("status", status);
-  if (source !== ALL_OPTION) params.set("source", source);
-  if (position) params.set("position", position);
-  if (hasSalary) params.set("hasSalary", "true");
-  return params;
-}
+const URL_FORMAT = {
+  read: (params: URLSearchParams): DashboardFilters => ({
+    ...readPostingFilters(params),
+    status: ALL_STATUSES.find((status) => status === params.get("status")) ?? ALL_OPTION,
+  }),
+  write: (filters: DashboardFilters): URLSearchParams => {
+    const params = postingFilterParams(filters);
+    if (filters.status !== ALL_OPTION) params.set("status", filters.status);
+    return params;
+  },
+};
 
-function dashboardHref(filters: DashboardFilters): string {
-  const params = toSearchParams(filters);
-  return params.size > 0 ? `${DASHBOARD_PATH}?${params.toString()}` : DASHBOARD_PATH;
+function countByStatus(applications: Application[]): Record<string, number> {
+  const counts: Record<string, number> = {};
+  for (const { status } of applications) counts[status] = (counts[status] ?? 0) + 1;
+  return counts;
 }
 
 function describeTracking(trackedCount: number, awaitingReplyCount: number): string {
@@ -60,22 +66,38 @@ function describeTracking(trackedCount: number, awaitingReplyCount: number): str
   return `${trackedCount} tracked · ${awaitingReplyCount} awaiting a reply or interview`;
 }
 
-export function DashboardClient({ applications, filters, sources, statusCounts, waitingCount }: Props) {
+export function DashboardClient({ applications }: Props) {
   const router = useRouter();
+  const [filters, applyFilters] = useUrlFilters(URL_FORMAT);
+  const listFilters = useDeferredValue(filters);
   const [isPending, startTransition] = useTransition();
 
   const [statusChange, setStatusChange] = useState<StatusChangeDraft | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  const sources = useMemo(() => distinctSources(applications.map(({ job }) => job)), [applications]);
+  const { statusCounts, listedApplications } = useMemo(() => {
+    const matching = applications.filter(({ job }) => matchesPosting(job, listFilters));
+    return {
+      statusCounts: countByStatus(matching),
+      listedApplications: matching.filter(
+        ({ status }) => listFilters.status === ALL_OPTION || status === listFilters.status,
+      ),
+    };
+  }, [applications, listFilters]);
+  const waitingCount = applications.filter(({ status }) => status === "WAITING_FOR_USER").length;
 
   const trackedCount = sumStatusCounts(statusCounts);
   const awaitingReplyCount = AWAITING_REPLY_STATUSES.reduce(
     (total, status) => total + (statusCounts[status] ?? 0),
     0,
   );
-  const hasActiveFilters = toSearchParams(filters).size > 0;
-
-  const applyFilters = (nextFilters: DashboardFilters) => router.replace(dashboardHref(nextFilters));
-  const clearFilters = () => router.replace(DASHBOARD_PATH);
+  const hasActiveFilters = URL_FORMAT.write(filters).size > 0;
+  const clearFilters = () => applyFilters(URL_FORMAT.read(new URLSearchParams()));
+  const openStatusChange = useCallback(
+    (applicationId: string, status: AppStatus) => setStatusChange({ applicationId, status }),
+    [],
+  );
   const isShowingOnlyWaiting =
     filters.status === WAITING_ONLY_FILTERS.status &&
     filters.source === ALL_OPTION &&
@@ -123,9 +145,9 @@ export function DashboardClient({ applications, filters, sources, statusCounts, 
             onChange={applyFilters}
           />
           <ApplicationList
-            applications={applications}
+            applications={listedApplications}
             isSaving={isPending}
-            onStatusClick={(applicationId, status) => setStatusChange({ applicationId, status })}
+            onStatusClick={openStatusChange}
             onClearFilters={hasActiveFilters ? clearFilters : undefined}
           />
         </Box>

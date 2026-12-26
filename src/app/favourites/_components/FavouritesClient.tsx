@@ -1,20 +1,22 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useCallback, useDeferredValue, useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Alert, Box, Button } from "@mui/material";
-import { ALL_OPTION, JobFilterBar, type JobFilters } from "@/components/jobs/JobFilterBar";
+import { JobFilterBar } from "@/components/jobs/JobFilterBar";
+import { useUrlFilters } from "@/components/jobs/useUrlFilters";
 import { ErrorAlertList } from "@/components/ui/ErrorAlertList";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { toggleFavourite, trackJob } from "@/lib/actions/jobActions";
+import { distinctSources, matchesPosting, postingFilterParams, readPostingFilters } from "@/lib/jobs/postingFilters";
 import { FavouritesJobList } from "./FavouritesJobList";
 import type { JobItem } from "@/types";
 
 interface Props {
   jobs: JobItem[];
-  filters: JobFilters;
-  sources: string[];
 }
+
+const URL_FORMAT = { read: readPostingFilters, write: postingFilterParams };
 
 interface JobActionOptions {
   setBusyJobId: (jobId: string | null) => void;
@@ -26,8 +28,6 @@ interface TrackRefusal {
   job: JobItem;
   reason: string;
 }
-
-const FAVOURITES_PATH = "/favourites";
 
 interface TrackRefusalNoticeProps {
   refusal: TrackRefusal | null;
@@ -54,16 +54,12 @@ function TrackRefusalNotice({ refusal, isTracking, onTrackAnyway, onDismiss }: T
   );
 }
 
-function favouritesHref({ source, position, hasSalary }: JobFilters): string {
-  const params = new URLSearchParams();
-  if (source !== ALL_OPTION) params.set("source", source);
-  if (position) params.set("position", position);
-  if (hasSalary) params.set("hasSalary", "true");
-  return params.size > 0 ? `${FAVOURITES_PATH}?${params.toString()}` : FAVOURITES_PATH;
-}
-
-export function FavouritesClient({ jobs, filters, sources }: Props) {
+export function FavouritesClient({ jobs }: Props) {
   const router = useRouter();
+  const [filters, applyFilters] = useUrlFilters(URL_FORMAT);
+  const listFilters = useDeferredValue(filters);
+  const sources = useMemo(() => distinctSources(jobs), [jobs]);
+  const listedJobs = useMemo(() => jobs.filter((job) => matchesPosting(job, listFilters)), [jobs, listFilters]);
   const [, startTransition] = useTransition();
 
   const [trackingId, setTrackingId] = useState<string | null>(null);
@@ -71,11 +67,11 @@ export function FavouritesClient({ jobs, filters, sources }: Props) {
   const [errors, setErrors] = useState<string[]>([]);
   const [refusal, setRefusal] = useState<TrackRefusal | null>(null);
 
-  const addError = (message: string) => setErrors((previous) => [...previous, message]);
+  const addError = useCallback((message: string) => setErrors((previous) => [...previous, message]), []);
   const dismissError = (index: number) =>
     setErrors((previous) => previous.filter((_, errorIndex) => errorIndex !== index));
 
-  const runJobAction = (job: JobItem, { setBusyJobId, run, describeFailure }: JobActionOptions) => {
+  const runJobAction = useCallback((job: JobItem, { setBusyJobId, run, describeFailure }: JobActionOptions) => {
     setBusyJobId(job.id);
     startTransition(async () => {
       try {
@@ -87,16 +83,16 @@ export function FavouritesClient({ jobs, filters, sources }: Props) {
         setBusyJobId(null);
       }
     });
-  };
+  }, [addError, router]);
 
-  const handleToggle = (job: JobItem) =>
+  const handleToggle = useCallback((job: JobItem) =>
     runJobAction(job, {
       setBusyJobId: setTogglingId,
       run: () => toggleFavourite(job.id),
       describeFailure: (err) => `Failed: ${String(err)}`,
-    });
+    }), [runJobAction]);
 
-  const track = (job: JobItem, force: boolean) =>
+  const track = useCallback((job: JobItem, force: boolean) =>
     runJobAction(job, {
       setBusyJobId: setTrackingId,
       run: async () => {
@@ -106,13 +102,14 @@ export function FavouritesClient({ jobs, filters, sources }: Props) {
         else addError(outcome.reason);
       },
       describeFailure: (err) => `Track failed for ${job.title}: ${String(err)}`,
-    });
+    }), [addError, runJobAction]);
+  const trackUnlessRecent = useCallback((job: JobItem) => track(job, false), [track]);
 
   return (
     <Box>
       <PageHeader
         title="Saved jobs"
-        meta={`${jobs.length} saved · Track one to move it to your dashboard`}
+        meta={`${listedJobs.length} saved · Track one to move it to your dashboard`}
       />
 
       <ErrorAlertList errors={errors} onDismiss={dismissError} />
@@ -126,14 +123,14 @@ export function FavouritesClient({ jobs, filters, sources }: Props) {
       <JobFilterBar
         sources={sources}
         filters={filters}
-        onChange={(nextFilters) => router.replace(favouritesHref(nextFilters))}
+        onChange={applyFilters}
       />
 
       <FavouritesJobList
-        jobs={jobs}
+        jobs={listedJobs}
         trackingId={trackingId}
         togglingId={togglingId}
-        onTrack={(job) => track(job, false)}
+        onTrack={trackUnlessRecent}
         onToggleFavourite={handleToggle}
       />
     </Box>

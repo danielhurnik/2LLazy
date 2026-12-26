@@ -3,14 +3,12 @@
 import { Box, ButtonBase, MenuItem, Select, Typography } from "@mui/material";
 import { ALL_STATUSES, STATUS_LABEL, type AppStatus } from "@/types";
 import { StatusDot, statusTone } from "@/components/ui/StatusChip";
-import { ALL_OPTION, FilterRow } from "@/components/jobs/JobFilterBar";
+import { FilterRow } from "@/components/jobs/JobFilterBar";
+import { ALL_OPTION, type PostingFilters } from "@/lib/jobs/postingFilters";
 import { capsLabelSx, ui } from "@/theme/tokens";
 
-export interface DashboardFilters {
+export interface DashboardFilters extends PostingFilters {
   status: string;
-  source: string;
-  position: string;
-  hasSalary: boolean;
 }
 
 interface DashboardFilterBarProps {

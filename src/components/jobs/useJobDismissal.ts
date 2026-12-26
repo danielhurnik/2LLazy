@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type Dispatch, type SetStateAction } from "react";
+import { useCallback, useState, type Dispatch, type SetStateAction } from "react";
 import { dismissJob, undismissJob, type FeedbackResult } from "@/lib/actions/jobFeedbackActions";
 import { errorMessage } from "@/lib/guards";
 import type { JobItem } from "@/types";
@@ -23,28 +23,33 @@ export function useJobDismissal({ setJobs, setErrors }: JobDismissalOptions) {
   const [dismissedThisView, setDismissedThisView] = useState<ReadonlySet<string>>(new Set());
   const [showHidden, setShowHidden] = useState(false);
 
-  const markDismissed = (jobId: string, dismissed: boolean) =>
-    setJobs((prev) => prev.map((job) => (job.id === jobId ? { ...job, dismissed } : job)));
+  const markDismissed = useCallback(
+    (jobId: string, dismissed: boolean) =>
+      setJobs((prev) => prev.map((job) => (job.id === jobId ? { ...job, dismissed } : job))),
+    [setJobs],
+  );
 
-  const reportFailure = (action: string, error: string) =>
-    setErrors((prev) => [...prev, `Could not ${action}: ${error}`]);
+  const reportFailure = useCallback(
+    (action: string, error: string) => setErrors((prev) => [...prev, `Could not ${action}: ${error}`]),
+    [setErrors],
+  );
 
-  const dismiss = async (job: JobItem) => {
+  const dismiss = useCallback(async (job: JobItem) => {
     markDismissed(job.id, true);
     setDismissedThisView((prev) => new Set(prev).add(job.id));
     const error = await failureOf(dismissJob(job.id));
     if (!error) return;
     markDismissed(job.id, false);
     reportFailure("hide the job", error);
-  };
+  }, [markDismissed, reportFailure]);
 
-  const undismiss = async (job: JobItem) => {
+  const undismiss = useCallback(async (job: JobItem) => {
     markDismissed(job.id, false);
     const error = await failureOf(undismissJob(job.id));
     if (!error) return;
     markDismissed(job.id, true);
     reportFailure("restore the job", error);
-  };
+  }, [markDismissed, reportFailure]);
 
   const isListed = (job: JobItem) => !job.dismissed || showHidden || dismissedThisView.has(job.id);
 

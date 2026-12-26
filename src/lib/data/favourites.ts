@@ -2,10 +2,6 @@ import { unstable_cache } from "next/cache";
 import type { JobPosting, Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import type { JobItem } from "@/types";
-import { buildJobPostingWhere, findDistinctJobSources } from "./applications";
-import type { JobPostingFilters } from "./applications";
-
-export type FavouriteFilters = JobPostingFilters;
 
 const FAVOURITES_TAG = "favourites";
 export const favouriteTag = (userId: string) => `${FAVOURITES_TAG}:${userId}`;
@@ -41,26 +37,18 @@ function toFavouriteJobItem(job: JobPosting): JobItem {
   };
 }
 
-async function findFavourites(userId: string, filters?: FavouriteFilters): Promise<JobItem[]> {
+async function findFavourites(userId: string): Promise<JobItem[]> {
   const jobs = await prisma.jobPosting.findMany({
-    where: { ...favouritedByUser(userId), ...buildJobPostingWhere(filters) },
+    where: favouritedByUser(userId),
     orderBy: { scrapedAt: "desc" },
   });
   return jobs.map(toFavouriteJobItem);
 }
 
-export function getFavourites(userId: string, filters?: FavouriteFilters) {
+export function getFavourites(userId: string) {
   return unstable_cache(
-    () => findFavourites(userId, filters),
-    ["get-favourites", userId, JSON.stringify(filters ?? {})],
-    favouritesCacheOptions(userId),
-  )();
-}
-
-export function getFavouriteSources(userId: string) {
-  return unstable_cache(
-    () => findDistinctJobSources(favouritedByUser(userId)),
-    ["get-favourite-sources", userId],
+    () => findFavourites(userId),
+    ["get-favourites", userId],
     favouritesCacheOptions(userId),
   )();
 }

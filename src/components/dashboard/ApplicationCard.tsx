@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { memo, useState } from "react";
 import { Box, Button, ButtonBase, Card, Collapse, Stack, TextField, Typography } from "@mui/material";
 import ExpandMoreRoundedIcon from "@mui/icons-material/ExpandMoreRounded";
 import StickyNote2OutlinedIcon from "@mui/icons-material/StickyNote2Outlined";
@@ -119,7 +119,7 @@ function InterviewBanner({ interview }: { interview: ScheduledInterview }) {
   );
 }
 
-export function ApplicationCard({ application, onStatusClick }: ApplicationCardProps) {
+export const ApplicationCard = memo(function ApplicationCard({ application, onStatusClick }: ApplicationCardProps) {
   const { job, interview } = application;
   const [isNotesOpen, setIsNotesOpen] = useState(false);
   const [isDescriptionOpen, setIsDescriptionOpen] = useState(false);
@@ -263,4 +263,4 @@ export function ApplicationCard({ application, onStatusClick }: ApplicationCardP
       )}
     </Card>
   );
-}
+});

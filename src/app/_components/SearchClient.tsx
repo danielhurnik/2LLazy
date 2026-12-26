@@ -1,9 +1,9 @@
 "use client";
 
-import { useState, useRef, useEffect } from "react";
+import { useCallback, useDeferredValue, useEffect, useRef, useState } from "react";
 import { Box, ButtonBase, LinearProgress, Skeleton, Typography } from "@mui/material";
 import { JobCard } from "@/components/jobs/JobCard";
-import { ALL_OPTION, JobFilterPanel, type JobFilters, DEFAULT_JOB_FILTERS } from "@/components/jobs/JobFilterBar";
+import { JobFilterPanel, type JobFilters, DEFAULT_JOB_FILTERS } from "@/components/jobs/JobFilterBar";
 import { ErrorAlertList } from "@/components/ui/ErrorAlertList";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -11,6 +11,7 @@ import { SkippedBoardsNote } from "@/components/jobs/SkippedBoardsNote";
 import { useJobDismissal } from "@/components/jobs/useJobDismissal";
 import type { JobItem } from "@/types";
 import { useScrapeProgress, PROGRESS_DONE_EMPTY, PROGRESS_STOPPED } from "@/context/ScrapeProgressContext";
+import { ALL_OPTION, distinctSources, matchesPosting } from "@/lib/jobs/postingFilters";
 import { isSupportedCountry, type CountryCode } from "@/lib/jobs/sources/types";
 import { indexLayoutSx, linkSx, listRowSx, ui } from "@/theme/tokens";
 import { ANY_LEVEL, SearchForm } from "./SearchForm";
@@ -74,18 +75,10 @@ function matchesSalaryRange(job: JobItem, { salaryMin, salaryMax }: JobFilters):
 }
 
 function matchesFilters(job: JobItem, filters: JobFilters): boolean {
-  if (filters.source !== ALL_OPTION && job.source !== filters.source) return false;
-  if (filters.hasSalary && !job.salary) return false;
+  if (!matchesPosting(job, filters)) return false;
   if (filters.workType !== ALL_OPTION && job.workType && job.workType !== filters.workType) return false;
   if (filters.city.trim() && !job.location.toLowerCase().includes(filters.city.toLowerCase())) return false;
-  if (!matchesSalaryRange(job, filters)) return false;
-  if (filters.position.trim()) {
-    const position = filters.position.toLowerCase();
-    const matchesTitleOrCompany =
-      job.title.toLowerCase().includes(position) || job.company.toLowerCase().includes(position);
-    if (!matchesTitleOrCompany) return false;
-  }
-  return true;
+  return matchesSalaryRange(job, filters);
 }
 
 const bySimilarityDescending = (a: JobItem, b: JobItem) => (b.similarity ?? 0) - (a.similarity ?? 0);
@@ -172,6 +165,7 @@ export function SearchClient({ defaultCountry, defaultCity }: SearchClientProps)
   const dismissal = useJobDismissal({ setJobs, setErrors });
   const [togglingId, setTogglingId] = useState<string | null>(null);
   const [filters, setFilters] = useState<JobFilters>(DEFAULT_JOB_FILTERS);
+  const listFilters = useDeferredValue(filters);
 
   useEffect(() => {
     const saved = readSearchSession();
@@ -221,7 +215,7 @@ export function SearchClient({ defaultCountry, defaultCity }: SearchClientProps)
     handleSearch();
   };
 
-  const handleToggleFavourite = async (job: JobItem) => {
+  const handleToggleFavourite = useCallback(async (job: JobItem) => {
     setTogglingId(job.id);
     try {
       const updated = await requestFavouriteToggle(job.id);
@@ -231,9 +225,9 @@ export function SearchClient({ defaultCountry, defaultCity }: SearchClientProps)
     } finally {
       setTogglingId(null);
     }
-  };
+  }, [setErrors, setJobs]);
 
-  const filteredJobs = jobs.filter((job) => matchesFilters(job, filters));
+  const filteredJobs = jobs.filter((job) => matchesFilters(job, listFilters));
   const rankedJobs = filteredJobs.filter(dismissal.isListed).sort(bySimilarityDescending);
   const hiddenCount = dismissal.countHidden(filteredJobs);
   const cachedCount = filteredJobs.filter((job) => job.isStale).length;
@@ -298,7 +292,7 @@ export function SearchClient({ defaultCountry, defaultCity }: SearchClientProps)
           <Box sx={indexLayoutSx}>
             {jobs.length > 0 ? (
               <JobFilterPanel
-                sources={Array.from(new Set(jobs.map((j) => j.source))).sort()}
+                sources={distinctSources(jobs)}
                 filters={filters}
                 onChange={setFilters}
               />

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { memo, useState, type ReactNode } from "react";
 import { Box, Button, ButtonBase, Card, Chip, CircularProgress, IconButton, Tooltip, Typography } from "@mui/material";
 import BookmarkIcon from "@mui/icons-material/Bookmark";
 import BookmarkBorderIcon from "@mui/icons-material/BookmarkBorder";
@@ -300,7 +300,7 @@ function DismissedJobRow({ job, onUndo }: DismissedJobRowProps) {
   );
 }
 
-export function JobCard({
+export const JobCard = memo(function JobCard({
   job,
   variant = "search",
   isApplying,
@@ -366,4 +366,4 @@ export function JobCard({
       </Box>
     </Card>
   );
-}
+});
