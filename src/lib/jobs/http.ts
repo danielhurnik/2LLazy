@@ -122,13 +122,33 @@ function queueFor(host: string): HostQueue {
   return queue;
 }
 
-async function politelyForHost<T>(host: string, request: () => Promise<T>): Promise<T> {
+async function withinTimeLimit<T>(userSignal: AbortSignal | undefined, work: (signal: AbortSignal) => Promise<T>): Promise<T> {
+  userSignal?.throwIfAborted();
+  const controller = new AbortController();
+  const { promise: stopped, reject: stop } = Promise.withResolvers<never>();
+  const end = (reason: unknown) => {
+    controller.abort(reason);
+    stop(reason);
+  };
+  const endForUser = () => end(userSignal?.reason);
+  const timer = setTimeout(() => end(new DOMException(`No answer within ${REQUEST_TIMEOUT_MS / 1000} s`, "TimeoutError")), REQUEST_TIMEOUT_MS);
+  userSignal?.addEventListener("abort", endForUser, { once: true });
+  try {
+    return await Promise.race([work(controller.signal), stopped]);
+  } finally {
+    clearTimeout(timer);
+    userSignal?.removeEventListener("abort", endForUser);
+  }
+}
+
+async function politelyForHost<T>(host: string, signal: AbortSignal | undefined, request: () => Promise<T>): Promise<T> {
   const queue = queueFor(host);
   while (queue.inFlight >= MAX_CONCURRENT_REQUESTS_PER_HOST) {
     await new Promise<void>((resolve) => queue.waiting.push(resolve));
   }
   queue.inFlight++;
   try {
+    signal?.throwIfAborted();
     const waitMs = queue.nextRequestAllowedAt - Date.now();
     if (waitMs > 0) await sleep(waitMs);
     queue.nextRequestAllowedAt = Date.now() + MIN_GAP_BETWEEN_REQUESTS_PER_HOST_MS;
@@ -199,12 +219,11 @@ function noRobotsRules(): RobotsRules {
 
 async function downloadRobots(origin: string): Promise<RobotsRules> {
   try {
-    const res = await fetchWithAgent(`${origin}/robots.txt`, {
-      headers: { "User-Agent": USER_AGENT },
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    return await withinTimeLimit(undefined, async (signal) => {
+      const res = await fetchWithAgent(`${origin}/robots.txt`, { headers: { "User-Agent": USER_AGENT }, signal });
+      if (!res.ok) return noRobotsRules();
+      return { fetchedAt: Date.now(), rules: parseRobots(await res.text()) };
     });
-    if (!res.ok) return noRobotsRules();
-    return { fetchedAt: Date.now(), rules: parseRobots(await res.text()) };
   } catch {
     return noRobotsRules();
   }
@@ -275,34 +294,30 @@ async function writeCache(key: string, entry: CacheEntry): Promise<void> {
     .catch(cacheIsBestEffort);
 }
 
-function requestTimeoutOrUserAbort(userSignal?: AbortSignal): AbortSignal {
-  const timeout = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
-  return userSignal ? AbortSignal.any([userSignal, timeout]) : timeout;
+async function fetchPage(url: string, method: string, opts: FetchOptions, signal: AbortSignal): Promise<FetchedPage> {
+  const res = await fetchWithAgent(url, {
+    method,
+    headers: { "User-Agent": USER_AGENT, Accept: DEFAULT_ACCEPT, "Accept-Language": ACCEPT_LANGUAGE, ...opts.headers },
+    body: opts.body,
+    redirect: "follow",
+    signal,
+  });
+  if (!res.ok) throw new HttpError(res.status, url);
+  return { status: res.status, url: res.url, text: await res.text() };
 }
 
 async function fetchWithRetries(url: string, method: string, opts: FetchOptions): Promise<FetchedPage> {
   let lastError: unknown;
   for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
-    opts.signal?.throwIfAborted();
     const hasAttemptsLeft = attempt < MAX_ATTEMPTS;
     try {
-      const res = await fetchWithAgent(url, {
-        method,
-        headers: { "User-Agent": USER_AGENT, Accept: DEFAULT_ACCEPT, "Accept-Language": ACCEPT_LANGUAGE, ...opts.headers },
-        body: opts.body,
-        redirect: "follow",
-        signal: requestTimeoutOrUserAbort(opts.signal),
-      });
-      if (res.ok) return { status: res.status, url: res.url, text: await res.text() };
-      if (THROTTLING_STATUSES.has(res.status) && hasAttemptsLeft) {
-        await sleep(THROTTLED_RETRY_BACKOFF_MS * attempt);
-        continue;
-      }
-      throw new HttpError(res.status, url);
+      return await withinTimeLimit(opts.signal, (signal) => fetchPage(url, method, opts, signal));
     } catch (err) {
       lastError = err;
-      if (err instanceof HttpError || opts.signal?.aborted) throw err;
-      if (hasAttemptsLeft) await sleep(NETWORK_RETRY_BACKOFF_MS * attempt);
+      if (opts.signal?.aborted) throw err;
+      const isThrottled = err instanceof HttpError && THROTTLING_STATUSES.has(err.status);
+      if (err instanceof HttpError && !isThrottled) throw err;
+      if (hasAttemptsLeft) await sleep((isThrottled ? THROTTLED_RETRY_BACKOFF_MS : NETWORK_RETRY_BACKOFF_MS) * attempt);
     }
   }
   throw lastError instanceof Error ? lastError : new Error(`Fetch failed for ${url}: ${String(lastError)}`);
@@ -317,7 +332,7 @@ export async function fetchText(url: string, opts: FetchOptions = {}): Promise<T
 
   if (!(await robotsAllows(url))) throw new RobotsBlockedError(url);
 
-  return politelyForHost(new URL(url).hostname, async () => {
+  return politelyForHost(new URL(url).hostname, opts.signal, async () => {
     const page = await fetchWithRetries(url, method, opts);
     if (ttlMs > 0) await writeCache(key, { ...page, storedAt: Date.now() });
     return { ...page, fromCache: false };
