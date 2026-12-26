@@ -37,5 +37,6 @@ next-env.d.ts
 /.cache
 
 /.apply-profile
+/.apply-profile-chrome
 /uploads/applications
 config/voice.local.json
