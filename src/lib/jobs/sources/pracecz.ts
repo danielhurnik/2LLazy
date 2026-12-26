@@ -1,6 +1,7 @@
 import { normalizeText } from "@/lib/text";
 import * as cheerio from "cheerio";
 import { absoluteUrl, collapseWhitespace, fetchHtml } from "../http";
+import { cityAsPathSegment } from "./citySlug";
 import { emailApplyPath, emailsInHtml } from "./contact";
 import { jobPostingsIn } from "./jsonld";
 import type { FetchContext, JobSource, Listing, RawJob } from "./types";
@@ -19,12 +20,7 @@ interface CardFields {
   workType?: string;
 }
 
-function cityAsPathSegment(city: string): string {
-  const slug = normalizeText(city).replace(/\s+/g, "-");
-  return slug ? `${slug}/` : "";
-}
-
-function searchUrl(query: string, city: string): string {
+export function searchUrl(query: string, city: string): string {
   const params = new URLSearchParams();
   params.append("q[]", query);
   return `${BASE}/nabidky/${cityAsPathSegment(city)}?${params.toString()}`;

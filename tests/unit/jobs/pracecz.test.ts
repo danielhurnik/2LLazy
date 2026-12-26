@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import * as cheerio from "cheerio";
-import { cardListings } from "@/lib/jobs/sources/pracecz";
+import { cardListings, searchUrl } from "@/lib/jobs/sources/pracecz";
 
 const LISTING_PAGE = `<div class="StackItem">
   <a class="link-primary" data-testid="advert-link" href="/nabidka/9b2d489c-1706-4146-a094-f34d0e982871/?rps=2077">Seniorní vývojář TypeScript / Technický vedoucí týmu</a>
@@ -33,5 +33,21 @@ describe("prace.cz cardListings", () => {
       salary: "100 000 – 140 000 Kč/měsíc",
     });
     expect(listings[1]).toMatchObject({ title: "Full-Stack Engineer (Java&React)", location: "Praha" });
+  });
+});
+
+describe("prace.cz searchUrl", () => {
+  it.each([
+    ["Prague", "/nabidky/praha/"],
+    ["Pilsen", "/nabidky/plzen/"],
+    ["Plzeň", "/nabidky/plzen/"],
+    ["České Budějovice", "/nabidky/ceske-budejovice/"],
+    ["Praha 4", "/nabidky/praha-4/"],
+    ["Kutná Hora", "/nabidky/kutna-hora/"],
+    ["", "/nabidky/"],
+  ])("turns the typed city %j into %s", (city, path) => {
+    const url = new URL(searchUrl("react", city));
+    expect(url.pathname).toBe(path);
+    expect(url.searchParams.get("q[]")).toBe("react");
   });
 });
