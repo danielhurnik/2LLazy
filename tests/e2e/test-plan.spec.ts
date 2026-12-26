@@ -17,6 +17,11 @@ const JOB_POSITION_LABEL = "Job Position";
 const SEARCH_BUTTON_NAME = /^Search$/;
 const STOP_BUTTON_NAME = /^Stop$/;
 
+const SCRAPE_ENDPOINT = "/api/scrape";
+const HTTP_OK = 200;
+const SERVER_MIN_MS_BETWEEN_SEARCHES = 10_000;
+const SEARCH_SPACING_MARGIN_MS = 1_000;
+const SEARCH_RESPONSE_TIMEOUT_MS = 30_000;
 const SEARCH_START_TIMEOUT_MS = 15_000;
 const FIRST_RESULT_CARD_TIMEOUT_MS = 90_000;
 const SCRAPE_FINISH_TIMEOUT_MS = 90_000;
@@ -26,6 +31,7 @@ const OFF_DOMAIN_TITLE_PREFIX = /^(DevOps|SRE|QA|Android|iOS|Flutter)\s/i;
 const TOP_RESULTS_SAMPLE_SIZE = 10;
 const MAX_OFF_DOMAIN_RESULTS = 2;
 const MIN_CARDS_TO_COMPARE_ORDER = 2;
+const MATCH_SCORE_PATTERN = "^(\\d+)% match$";
 
 const FIRST_SERVER_ERROR_STATUS = 500;
 const ERROR_BOUNDARY_TEXT = /Something went wrong|didn.t load|Internal Server Error/i;
@@ -56,9 +62,26 @@ async function openOrSkipWhenLoggedOut(page: Page, route: string): Promise<Respo
   return response;
 }
 
+let lastSearchPossiblyAcceptedAt = Date.now();
+
+async function waitOutServerSearchLimit(page: Page): Promise<void> {
+  const nextAllowedAt = lastSearchPossiblyAcceptedAt + SERVER_MIN_MS_BETWEEN_SEARCHES + SEARCH_SPACING_MARGIN_MS;
+  const remainingMs = nextAllowedAt - Date.now();
+  if (remainingMs > 0) await page.waitForTimeout(remainingMs);
+}
+
 async function submitSearch(page: Page, query: string): Promise<void> {
   await jobPositionInput(page).fill(query);
+  await waitOutServerSearchLimit(page);
+
+  const searchResponse = page.waitForResponse((response) => response.url().endsWith(SCRAPE_ENDPOINT), {
+    timeout: SEARCH_RESPONSE_TIMEOUT_MS,
+  });
   await searchButton(page).click();
+  const status = (await searchResponse).status();
+  lastSearchPossiblyAcceptedAt = Date.now();
+
+  expect(status, `Search for "${query}" was refused by ${SCRAPE_ENDPOINT}`).toBe(HTTP_OK);
 }
 
 async function searchOrSkipWhenLoggedOut(page: Page, query: string): Promise<Locator> {
@@ -66,26 +89,33 @@ async function searchOrSkipWhenLoggedOut(page: Page, query: string): Promise<Loc
   await submitSearch(page, query);
 
   const cards = jobCards(page);
-  await cards.first().waitFor({ timeout: FIRST_RESULT_CARD_TIMEOUT_MS }).catch(() => null);
+  await expect(cards.first(), `Search for "${query}" returned no job cards`).toBeVisible({
+    timeout: FIRST_RESULT_CARD_TIMEOUT_MS,
+  });
   return cards;
 }
 
-async function readCardTitles(cards: Locator, cardCount: number): Promise<string[]> {
-  const titles: string[] = [];
-  for (let index = 0; index < cardCount; index++) {
-    const title = await cards.nth(index).locator(JOB_TITLE_SELECTOR).textContent().catch(() => "");
-    titles.push(title ?? "");
-  }
-  return titles;
+function readCardTitles(cards: Locator): Promise<string[]> {
+  return cards.evaluateAll(
+    (elements, titleSelector) => elements.map((card) => card.querySelector(titleSelector)?.textContent ?? ""),
+    JOB_TITLE_SELECTOR,
+  );
 }
 
-async function readCardLinkHrefs(cards: Locator, cardCount: number): Promise<string[]> {
-  const hrefs: string[] = [];
-  for (let index = 0; index < cardCount; index++) {
-    const href = await cards.nth(index).locator("a").first().getAttribute("href").catch(() => "");
-    if (href) hrefs.push(href);
-  }
-  return hrefs;
+function readCardLinkHrefs(cards: Locator): Promise<string[]> {
+  return cards.evaluateAll((elements) =>
+    elements.map((card) => card.querySelector("a")?.getAttribute("href") ?? "").filter(Boolean),
+  );
+}
+
+function readCardMatchPercents(cards: Locator): Promise<number[]> {
+  return cards.evaluateAll((elements, scorePattern) => {
+    const matchScore = new RegExp(scorePattern);
+    return elements.map((card) => {
+      const scores = Array.from(card.querySelectorAll("span"), (span) => matchScore.exec(span.textContent ?? "")?.[1]);
+      return Number(scores.find(Boolean) ?? 0);
+    });
+  }, MATCH_SCORE_PATTERN);
 }
 
 function repeatedValues(values: string[]): string[] {
@@ -135,10 +165,7 @@ test.describe("1 — Intent Engine + Domain Boundary", () => {
   test("React search: no DevOps/QA job cards should dominate results", async ({ page }) => {
     const cards = await searchOrSkipWhenLoggedOut(page, "React");
 
-    const count = await cards.count();
-    if (count === 0) test.skip();
-
-    const titles = await readCardTitles(cards, Math.min(count, TOP_RESULTS_SAMPLE_SIZE));
+    const titles = (await readCardTitles(cards)).slice(0, TOP_RESULTS_SAMPLE_SIZE);
     const offDomainTitles = titles.filter((title) => OFF_DOMAIN_TITLE_PREFIX.test(title));
 
     expect(
@@ -148,15 +175,11 @@ test.describe("1 — Intent Engine + Domain Boundary", () => {
   });
 
   test("Backend search: starts scraping and returns cards", async ({ page }) => {
-    const cards = await searchOrSkipWhenLoggedOut(page, "Backend");
-    const count = await cards.count();
-    expect(count).toBeGreaterThanOrEqual(0);
+    await searchOrSkipWhenLoggedOut(page, "Backend");
   });
 
   test("Fullstack search: starts scraping and returns cards", async ({ page }) => {
-    const cards = await searchOrSkipWhenLoggedOut(page, "Fullstack");
-    const count = await cards.count();
-    expect(count).toBeGreaterThanOrEqual(0);
+    await searchOrSkipWhenLoggedOut(page, "Fullstack");
   });
 });
 
@@ -166,25 +189,13 @@ test.describe("2 — Negative Scoring", () => {
   test("React search: high-similarity jobs score > 0 and are sorted descending", async ({ page }) => {
     const cards = await searchOrSkipWhenLoggedOut(page, "React");
 
-    const count = await cards.count();
-    if (count < MIN_CARDS_TO_COMPARE_ORDER) test.skip();
+    await expect(cards.nth(MIN_CARDS_TO_COMPARE_ORDER - 1)).toBeVisible({ timeout: FIRST_RESULT_CARD_TIMEOUT_MS });
 
-    const firstCachedCardBox = await page
-      .locator(CARD_SELECTOR)
-      .filter({ has: page.locator(`${CHIP_SELECTOR}:text("CACHED")`) })
-      .first()
-      .boundingBox()
-      .catch(() => null);
+    const matchPercents = await readCardMatchPercents(cards);
+    const highestFirst = [...matchPercents].sort((a, b) => b - a);
 
-    const firstCardTitleBox = await page
-      .locator(`${CARD_SELECTOR} ${JOB_TITLE_SELECTOR}`)
-      .first()
-      .boundingBox()
-      .catch(() => null);
-
-    if (firstCachedCardBox && firstCardTitleBox) {
-      expect(firstCachedCardBox.y).toBeGreaterThanOrEqual(0);
-    }
+    expect(Math.min(...matchPercents), `Match scores: ${matchPercents.join(", ")}`).toBeGreaterThan(0);
+    expect(matchPercents).toEqual(highestFirst);
   });
 });
 
@@ -192,15 +203,12 @@ test.describe("3 — NoFluffJobs Pagination + Slug URL", () => {
   test.skip(!hasSavedAuthState(), SKIP_REASON_NOT_AUTHENTICATED);
 
   test("React search: NoFluffJobs source chip appears in results", async ({ page }) => {
-    const cards = await searchOrSkipWhenLoggedOut(page, "React");
+    await searchOrSkipWhenLoggedOut(page, "React");
 
     const noFluffChipCount = await chipsWithText(page, /nofluff/i).count();
     if (noFluffChipCount === 0) {
       console.warn("⚠ No NoFluffJobs results found — may be network or scraper issue.");
     }
-
-    const totalCards = await cards.count();
-    expect(totalCards).toBeGreaterThanOrEqual(0);
   });
 });
 
@@ -210,10 +218,7 @@ test.describe("4 — SSE Dedup", () => {
   test("React search: no duplicate job titles in results", async ({ page }) => {
     const cards = await searchOrSkipWhenLoggedOut(page, "React");
 
-    const count = await cards.count();
-    if (count === 0) test.skip();
-
-    const sourceUrls = await readCardLinkHrefs(cards, count);
+    const sourceUrls = await readCardLinkHrefs(cards);
     const duplicateUrls = repeatedValues(sourceUrls);
 
     expect(
@@ -227,7 +232,7 @@ test.describe("4 — SSE Dedup", () => {
 
     await submitSearch(page, "React");
 
-    await stopButton(page).waitFor({ timeout: SEARCH_START_TIMEOUT_MS }).catch(() => null);
+    await expect(stopButton(page)).toBeVisible({ timeout: SEARCH_START_TIMEOUT_MS });
     await searchButton(page).waitFor({ timeout: SCRAPE_FINISH_TIMEOUT_MS });
   });
 });
@@ -242,7 +247,6 @@ test.describe("5 — Cached Results (pgvector)", () => {
     if (cachedChipCount === 0) {
       console.warn("⚠ No CACHED chips found — pgvector cache may be cold (first ever run).");
     }
-    expect(cachedChipCount).toBeGreaterThanOrEqual(0);
   });
 });
 
