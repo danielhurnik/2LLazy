@@ -59,7 +59,7 @@ interface NavLinkProps {
 
 function BarLink({ item, active, trailing }: NavLinkProps) {
   return (
-    <Box sx={{ display: "flex", alignItems: "center", gap: 0.75, height: "100%" }}>
+    <Box sx={{ display: "flex", alignItems: "center", gap: 1.5, height: "100%" }}>
       <Box
         component={Link}
         href={item.href}
@@ -68,12 +68,14 @@ function BarLink({ item, active, trailing }: NavLinkProps) {
           display: "flex",
           alignItems: "center",
           height: "100%",
+          px: 1,
+          mx: -1,
           whiteSpace: "nowrap",
           textDecoration: "none",
           color: active ? ui.accentInk : ui.navText,
           fontWeight: active ? 700 : 400,
           boxShadow: active ? `inset 0 -4px ${ui.brand}` : "none",
-          "&:hover": { backgroundColor: ui.accentHover },
+          "&:hover": active ? undefined : { color: ui.accentInk, boxShadow: `inset 0 -2px ${ui.navText}` },
           "&:focus-visible": { outlineColor: ui.brand, outlineOffset: -3 },
         }}
       >
