@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import * as cheerio from "cheerio";
-import { cardListings, searchUrl } from "@/lib/jobs/sources/pracecz";
+import { advertCardListings } from "@/lib/jobs/sources/advertCards";
+import { searchUrl } from "@/lib/jobs/sources/pracecz";
 
 const LISTING_PAGE = `<div class="StackItem">
   <a class="link-primary" data-testid="advert-link" href="/nabidka/9b2d489c-1706-4146-a094-f34d0e982871/?rps=2077">Seniorní vývojář TypeScript / Technický vedoucí týmu</a>
@@ -20,9 +21,9 @@ const LISTING_PAGE = `<div class="StackItem">
   <a data-testid="advert-link" href="/nabidka/9b2d489c-1706-4146-a094-f34d0e982871/?rps=2077">duplicate</a>
 </div>`;
 
-describe("prace.cz cardListings", () => {
+describe("prace.cz cards", () => {
   it("reads title, city, company, employment type and salary off each card and drops duplicates", () => {
-    const listings = cardListings(cheerio.load(LISTING_PAGE));
+    const listings = advertCardListings(cheerio.load(LISTING_PAGE), "https://www.prace.cz");
     expect(listings).toHaveLength(2);
     expect(listings[0]).toMatchObject({
       url: "https://www.prace.cz/nabidka/9b2d489c-1706-4146-a094-f34d0e982871/?rps=2077",

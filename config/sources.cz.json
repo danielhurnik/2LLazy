@@ -1,5 +1,5 @@
 {
-  "robotsAllow": ["nofluffjobs.com/api/"],
+  "robotsAllow": ["nofluffjobs.com/api/", "beta.jobs.cz/prace/"],
   "employers": [
     { "ats": "greenhouse", "slug": "purestorage", "name": "Pure Storage" },
     { "ats": "greenhouse", "slug": "jetbrains", "name": "JetBrains" },

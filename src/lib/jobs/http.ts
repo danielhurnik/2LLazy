@@ -42,7 +42,7 @@ export class HttpError extends Error {
   }
 }
 
-class RobotsBlockedError extends Error {
+export class RobotsBlockedError extends Error {
   constructor(public readonly url: string) {
     super(`robots.txt disallows ${url} (set ROBOTS_ALLOW=<host>/<path> to opt in)`);
     this.name = "RobotsBlockedError";
